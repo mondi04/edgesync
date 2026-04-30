@@ -1,7 +1,8 @@
+import json
 import logging
 from unittest.mock import patch
 
-from edgesync.hooks import SyncHook, restart_service, write_env_file, log_change
+from edgesync.hooks import SyncHook, log_change, notify_webhook, restart_service, write_env_file
 
 
 def test_sync_callback_called():
@@ -74,3 +75,63 @@ def test_log_change(caplog):
     cb = log_change()
     cb("k", "old", "new")
     assert any("Config change: k" in r.message for r in caplog.records)
+
+
+def test_notify_webhook_posts_payload(monkeypatch):
+    posted = {}
+
+    def fake_urlopen(req, timeout=None):
+        posted["url"] = req.full_url
+        posted["body"] = json.loads(req.data)
+        posted["headers"] = dict(req.headers)
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return None
+
+            def read(self):
+                return b""
+
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    cb = notify_webhook("http://example.com/hook")
+    cb("k", "old", "new")
+
+    assert posted["body"]["key"] == "k"
+    assert posted["body"]["new_value"] == "new"
+    assert posted["url"] == "http://example.com/hook/"
+
+
+def test_notify_webhook_adds_signature(monkeypatch):
+    posted = {}
+
+    def fake_urlopen(req, timeout=None):
+        posted["headers"] = dict(req.headers)
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return None
+
+            def read(self):
+                return b""
+
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    cb = notify_webhook("http://example.com/hook", secret="mysecret")
+    cb("k", "old", "new")
+
+    sig_header = next(
+        (value for key, value in posted["headers"].items() if key.lower() == "x-edgesync-signature"),
+        "",
+    )
+    assert sig_header.startswith("sha256=")

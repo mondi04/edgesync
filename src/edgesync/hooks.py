@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
+import json
 import inspect
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Union
+from typing import Any, Callable, Dict, List, Optional, Union
+import time as _time
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +105,51 @@ def restart_service(service_name: str) -> _Callback:
             subprocess.run(["systemctl", "restart", service_name], check=True)
         except Exception as exc:
             logger.exception("Failed to restart service %s: %s", service_name, exc)
+
+    return _callback
+
+
+def notify_webhook(url: str, secret: Optional[str] = None) -> _Callback:
+    """Return a hook that POSTs change events to an HTTP endpoint."""
+
+    def _callback(key: str, old_value: Any, new_value: Any) -> None:
+        from .transport.http import HttpTransport
+
+        payload = {
+            "key": key,
+            "old_value": old_value,
+            "new_value": new_value,
+            "ts": _time.time(),
+        }
+        headers: Dict[str, str] = {}
+        if secret is not None:
+            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+            signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+            headers["X-EdgeSync-Signature"] = f"sha256={signature}"
+        transport = HttpTransport(base_url=url.rstrip("/"))
+
+        async def _send() -> None:
+            await transport.post("", payload, headers=headers or None)
+
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+
+        if loop is not None and loop.is_running():
+            future = asyncio.run_coroutine_threadsafe(_send(), loop)
+            try:
+                future.result(timeout=10)
+            except Exception:
+                logger.exception("notify_webhook POST failed")
+        else:
+            new_loop = asyncio.new_event_loop()
+            try:
+                new_loop.run_until_complete(_send())
+            except Exception:
+                logger.exception("notify_webhook POST failed")
+            finally:
+                new_loop.close()
 
     return _callback
 
