@@ -14,11 +14,11 @@ import json
 import sys
 from pathlib import Path
 
+from edgesync import Fleet, FleetConfig
+
 
 def cmd_push(args: argparse.Namespace) -> None:
     """Push a key=value pair to the fleet."""
-    from edgesync import Fleet, FleetConfig
-
     if "=" not in args.kv:
         print(f"Error: expected key=value, got: {args.kv!r}", file=sys.stderr)
         sys.exit(1)
@@ -39,8 +39,6 @@ def cmd_push(args: argparse.Namespace) -> None:
 
 def cmd_devices(args: argparse.Namespace) -> None:
     """List devices that respond to a ping."""
-    from edgesync import Fleet, FleetConfig
-
     config = FleetConfig.model_validate({"broker_url": args.broker})
     with Fleet(config) as fleet:
         devices = fleet.devices(timeout=args.timeout)
@@ -54,8 +52,6 @@ def cmd_devices(args: argparse.Namespace) -> None:
 
 def cmd_status(args: argparse.Namespace) -> None:
     """Show fleet connectivity status."""
-    from edgesync import Fleet, FleetConfig
-
     config = FleetConfig.model_validate({"broker_url": args.broker})
     with Fleet(config) as fleet:
         devices = fleet.devices(timeout=3.0)
