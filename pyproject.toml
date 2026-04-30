@@ -40,6 +40,9 @@ docs = [
     "mkdocstrings[python]>=0.25",
 ]
 
+[project.scripts]
+edgesync = "edgesync.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/edgesync"]
 
