@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import threading
 import time
 from typing import Any, Dict, Optional
@@ -46,7 +47,17 @@ class Agent:
         self._cache_path = self.config.cache_path.expanduser()
 
         # MQTT client (use paho callback API v2)
-        self._client = mqtt.Client(client_id=self.config.device_id, callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
+        self._client = mqtt.Client(
+            client_id=self.config.device_id,
+            callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
+        )
+        if self.config.broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
+            self._client.tls_set(
+                ca_certs=str(self.config.ca_cert) if self.config.ca_cert else None,
+                certfile=str(self.config.client_cert) if self.config.client_cert else None,
+                keyfile=str(self.config.client_key) if self.config.client_key else None,
+                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+            )
         self._client.on_message = self._on_message
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect

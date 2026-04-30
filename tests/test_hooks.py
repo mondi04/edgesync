@@ -1,8 +1,5 @@
-import asyncio
 import logging
 from unittest.mock import patch
-
-import pytest
 
 from edgesync.hooks import SyncHook, restart_service, write_env_file, log_change
 

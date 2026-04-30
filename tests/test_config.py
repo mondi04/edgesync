@@ -4,7 +4,7 @@ import time
 import pytest
 from pydantic import ValidationError
 
-from edgesync.config import SyncPayload, DeviceConfig, SyncAck
+from edgesync.config import DeviceConfig, FleetConfig, SyncAck, SyncPayload
 
 
 def test_syncpayload_autosets_version():
@@ -39,6 +39,35 @@ def test_deviceconfig_validates_broker_url():
     # invalid should raise
     with pytest.raises(ValidationError):
         DeviceConfig(device_id="x", broker_url="localhost")
+
+
+def test_deviceconfig_accepts_ca_cert_path(tmp_path):
+    ca_cert = tmp_path / "ca.pem"
+    cfg = DeviceConfig(
+        device_id="x",
+        broker_url="mqtt://127.0.0.1:1883",
+        ca_cert=ca_cert,
+        client_cert=tmp_path / "client.pem",
+        client_key=tmp_path / "client.key",
+    )
+
+    assert cfg.ca_cert == ca_cert
+    assert cfg.client_cert == tmp_path / "client.pem"
+    assert cfg.client_key == tmp_path / "client.key"
+
+
+def test_fleetconfig_accepts_tls_fields(tmp_path):
+    ca_cert = tmp_path / "ca.pem"
+    cfg = FleetConfig(
+        broker_url="mqtt://127.0.0.1:1883",
+        ca_cert=ca_cert,
+        client_cert=tmp_path / "client.pem",
+        client_key=tmp_path / "client.key",
+    )
+
+    assert cfg.ca_cert == ca_cert
+    assert cfg.client_cert == tmp_path / "client.pem"
+    assert cfg.client_key == tmp_path / "client.key"
 
 
 def test_syncack_rejects_invalid_data():

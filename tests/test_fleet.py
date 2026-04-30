@@ -128,3 +128,20 @@ def test_context_manager_calls_connect_disconnect(mock_mqtt_client, sample_fleet
     with f:
         assert f._client is not None
     assert f._client is None
+
+
+def test_tls_set_called_when_mqtts_scheme(mock_mqtt_client, sample_fleet_config):
+    cfg = sample_fleet_config.model_copy(update={"broker_url": "mqtts://localhost:8883"})
+    f = Fleet(cfg)
+
+    f.connect()
+
+    assert mock_mqtt_client.tls_set.called
+
+
+def test_tls_not_called_for_plain_mqtt(mock_mqtt_client, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+
+    f.connect()
+
+    assert not mock_mqtt_client.tls_set.called

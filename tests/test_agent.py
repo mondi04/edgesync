@@ -1,8 +1,6 @@
 import json
 import threading
 
-import pytest
-
 from edgesync.agent import Agent
 from edgesync.config import DeviceConfig, SyncPayload
 from edgesync.hooks import SyncHook
@@ -151,3 +149,27 @@ def test_on_message_skips_stale_payload(tmp_path, mock_mqtt_client):
 
     assert a.get("foo") == 123
     assert mock_mqtt_client.publish.call_count == 0
+
+
+def test_tls_set_called_when_mqtts_scheme(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtts://localhost:8883",
+        cache_path=tmp_path / "cache.json",
+    )
+
+    Agent(cfg)
+
+    assert mock_mqtt_client.tls_set.called
+
+
+def test_tls_not_called_for_plain_mqtt(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+    )
+
+    Agent(cfg)
+
+    assert not mock_mqtt_client.tls_set.called

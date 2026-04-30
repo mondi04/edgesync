@@ -30,6 +30,9 @@ class DeviceConfig(BaseModel):
     cache_path: Path = Field(default_factory=lambda: Path("~/.edgesync/cache").expanduser(), description="Path to store offline cache files")
     reconnect_interval: float = Field(5.0, description="Reconnect interval in seconds")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field("INFO", description="Logging level")
+    ca_cert: Optional[Path] = Field(None, description="Path to CA certificate for TLS")
+    client_cert: Optional[Path] = Field(None, description="Path to client certificate")
+    client_key: Optional[Path] = Field(None, description="Path to client private key")
 
     @field_validator("broker_url")
     @classmethod
@@ -57,6 +60,9 @@ class FleetConfig(BaseModel):
     broker_url: str = Field(..., description='MQTT broker URL for the fleet')
     topic_prefix: str = Field("edgesync", description="Topic prefix used for fleet messages")
     default_targets: List[str] = Field(default_factory=list, description="Default targets for sync operations; empty = broadcast to all")
+    ca_cert: Optional[Path] = Field(None, description="Path to CA certificate for TLS")
+    client_cert: Optional[Path] = Field(None, description="Path to client certificate")
+    client_key: Optional[Path] = Field(None, description="Path to client private key")
 
     @field_validator("broker_url")
     @classmethod
@@ -90,7 +96,7 @@ class SyncPayload(BaseModel):
     targets: List[str] = Field(default_factory=list, description="Target device ids; empty = all devices")
 
     @classmethod
-    def from_dict(cls, data: dict) -> "SyncPayload":
+    def from_dict(cls, data: dict[str, Any]) -> "SyncPayload":
         """Create and validate a SyncPayload from a plain dictionary.
 
         This helper runs full model validation and will raise on invalid data.

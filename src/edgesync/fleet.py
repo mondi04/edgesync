@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import ssl
 import threading
 import time
 from pathlib import Path
@@ -52,7 +53,16 @@ class Fleet:
         if self._client is not None:
             return
 
-        client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
+        client = mqtt.Client(
+            callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
+        )
+        if self.config.broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
+            client.tls_set(
+                ca_certs=str(self.config.ca_cert) if self.config.ca_cert else None,
+                certfile=str(self.config.client_cert) if self.config.client_cert else None,
+                keyfile=str(self.config.client_key) if self.config.client_key else None,
+                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+            )
         client.on_message = self._on_message
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect
@@ -81,7 +91,7 @@ class Fleet:
         self.connect()
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.disconnect()
 
     # Publishing
@@ -94,6 +104,8 @@ class Fleet:
         """
         if not self._client:
             self.connect()
+        client = self._client
+        assert client is not None
 
         sp = SyncPayload(key=key, value=value, source="fleet", targets=targets or [])
         payload_json = sp.model_dump_json()
@@ -104,7 +116,7 @@ class Fleet:
         if not sp.targets:
             topic = f"{prefix}/broadcast"
             try:
-                self._client.publish(topic, payload_json)
+                client.publish(topic, payload_json)
             except Exception:
                 logger.exception("Failed to publish broadcast payload")
             return {}
@@ -113,7 +125,7 @@ class Fleet:
         for t in sp.targets:
             topic = f"{prefix}/device/{t}"
             try:
-                self._client.publish(topic, payload_json)
+                client.publish(topic, payload_json)
             except Exception:
                 logger.exception("Failed to publish payload to %s", t)
 
@@ -129,7 +141,7 @@ class Fleet:
         # Subscribe to ack topic
         ack_topic = f"{prefix}/ack/#"
         try:
-            self._client.subscribe(ack_topic)
+            client.subscribe(ack_topic)
         except Exception:
             logger.exception("Failed to subscribe to ack topic")
 
@@ -140,7 +152,7 @@ class Fleet:
 
         # Unsubscribe ack topic
         try:
-            self._client.unsubscribe(ack_topic)
+            client.unsubscribe(ack_topic)
         except Exception:
             logger.exception("Failed to unsubscribe ack topic")
 
@@ -212,6 +224,8 @@ class Fleet:
         """
         if not self._client:
             self.connect()
+        client = self._client
+        assert client is not None
 
         prefix = self.config.topic_prefix.rstrip("/")
         ping_topic = f"{prefix}/ping"
@@ -222,21 +236,21 @@ class Fleet:
             self._seen_devices.clear()
 
         try:
-            self._client.subscribe(pong_topic)
+            client.subscribe(pong_topic)
         except Exception:
             logger.exception("Failed to subscribe to pong topic")
 
         # Publish a simple ping payload with timestamp
         ping_payload = json.dumps({"ts": int(time.time())})
         try:
-            self._client.publish(ping_topic, ping_payload)
+            client.publish(ping_topic, ping_payload)
         except Exception:
             logger.exception("Failed to publish ping")
 
         time.sleep(timeout)
 
         try:
-            self._client.unsubscribe(pong_topic)
+            client.unsubscribe(pong_topic)
         except Exception:
             logger.exception("Failed to unsubscribe from pong topic")
 
@@ -244,15 +258,15 @@ class Fleet:
             return list(self._seen_devices)
 
     # MQTT callbacks
-    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[no-untyped-def]
+    def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: int, properties: Any = None) -> None:
         logger.info("Fleet connected to MQTT (rc=%s)", rc)
         self._connected.set()
 
-    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[no-untyped-def]
+    def _on_disconnect(self, client: Any, userdata: Any, disconnect_flags: Any, reason_code: Any, properties: Any = None) -> None:
         logger.warning("Fleet disconnected from MQTT (rc=%s)", reason_code)
         self._connected.clear()
 
-    def _on_message(self, client, userdata, message) -> None:  # type: ignore[no-untyped-def]
+    def _on_message(self, client: Any, userdata: Any, message: Any) -> None:
         topic = message.topic
         try:
             payload_text = message.payload.decode("utf-8")
