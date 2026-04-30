@@ -157,6 +157,15 @@ def test_push_uses_config_qos(mock_mqtt_client, sample_fleet_config):
     assert mock_mqtt_client.publish.call_args.kwargs["qos"] == 1
 
 
+def test_push_retain_flag_passed_to_publish(mock_mqtt_client, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+    f.connect()
+
+    f.push("k", 1, targets=["dev1"], retain=True)
+
+    assert mock_mqtt_client.publish.call_args.kwargs["retain"] is True
+
+
 def test_devices_uses_qos_zero(mock_mqtt_client, sample_fleet_config):
     f = Fleet(sample_fleet_config)
     f.connect()

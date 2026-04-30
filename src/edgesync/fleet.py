@@ -97,12 +97,13 @@ class Fleet:
         self.disconnect()
 
     # Publishing
-    def push(self, key: str, value: Any, targets: Optional[List[str]] = None, wait_ack: bool = False, timeout: float = 10.0) -> Dict[str, bool]:
+    def push(self, key: str, value: Any, targets: Optional[List[str]] = None, wait_ack: bool = False, timeout: float = 10.0, retain: bool = False) -> Dict[str, bool]:
         """Publish `value` under `key` to `targets` or broadcast when targets is None/empty.
 
         If `wait_ack` is True the method waits up to `timeout` seconds for
         acknowledgements from each target and returns a mapping of device_id->success.
         When `wait_ack` is False an empty dict is returned.
+        Use `retain=True` for baseline config so newly joining agents receive it immediately.
         """
         if not self._client:
             self.connect()
@@ -118,7 +119,7 @@ class Fleet:
         if not sp.targets:
             topic = f"{prefix}/broadcast"
             try:
-                client.publish(topic, payload_json, qos=sp.qos)
+                client.publish(topic, payload_json, qos=sp.qos, retain=retain)
             except Exception:
                 logger.exception("Failed to publish broadcast payload")
             return {}
@@ -127,7 +128,7 @@ class Fleet:
         for t in sp.targets:
             topic = f"{prefix}/device/{t}"
             try:
-                client.publish(topic, payload_json, qos=sp.qos)
+                client.publish(topic, payload_json, qos=sp.qos, retain=retain)
             except Exception:
                 logger.exception("Failed to publish payload to %s", t)
 
