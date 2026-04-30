@@ -104,7 +104,7 @@ def test_notify_webhook_posts_payload(monkeypatch):
 
     assert posted["body"]["key"] == "k"
     assert posted["body"]["new_value"] == "new"
-    assert posted["url"] == "http://example.com/hook/"
+    assert posted["url"] == "http://example.com/hook"
 
 
 def test_notify_webhook_adds_signature(monkeypatch):
