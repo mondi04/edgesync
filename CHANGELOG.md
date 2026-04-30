@@ -18,6 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rewrite `test_push_wait_ack_returns_per_device_success_map` without fragile
   `threading.Event.wait` monkeypatching
 
+## [1.0.0] - 2026-04-30
+
+### Added
+- Release marker for the v1.0.0 milestone.
+
+## [0.5.0] - 2026-04-30
+
+### Added
+- Release marker for the v0.5.0 milestone.
+
+## [0.2.0] - 2026-04-30
+
+### Added
+- Release marker for the v0.2.0 milestone.
+
 ## [0.1.0] - 2026-04-30
 
 ### Added
