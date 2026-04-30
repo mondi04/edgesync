@@ -22,10 +22,13 @@ def mock_mqtt_client(monkeypatch) -> MagicMock:
     mock_client.loop_start.return_value = None
     mock_client.loop_stop.return_value = None
     mock_client.disconnect.return_value = None
-    mock_client.publish.return_value = None
-    mock_client.subscribe.return_value = None
-    mock_client.unsubscribe.return_value = None
+    mock_client.publish.return_value = MagicMock(rc=0)
+    mock_client.subscribe.return_value = (None, 1)
+    mock_client.unsubscribe.return_value = (None, 1)
+    mock_client.reconnect.return_value = None
 
-    # Ensure calling paho.mqtt.client.Client(...) returns the MagicMock
+    # Patch all import paths where paho.mqtt.client.Client is accessed
     monkeypatch.setattr("paho.mqtt.client.Client", lambda *a, **k: mock_client)
+    monkeypatch.setattr("edgesync.agent.mqtt.Client", lambda *a, **k: mock_client)
+    monkeypatch.setattr("edgesync.fleet.mqtt.Client", lambda *a, **k: mock_client)
     return mock_client
