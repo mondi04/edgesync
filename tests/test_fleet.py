@@ -2,6 +2,8 @@ import json
 import threading
 import time
 
+import pytest
+
 from edgesync.fleet import Fleet
 
 
@@ -203,6 +205,32 @@ def test_status_empty_when_no_devices_respond(mock_mqtt_client, sample_fleet_con
     monkeypatch.setattr("edgesync.fleet.time.sleep", lambda timeout: None)
 
     assert f.status(timeout=0.01) == []
+
+
+def test_register_schema_rejects_invalid_value(sample_fleet_config, mock_mqtt_client):
+    from pydantic import BaseModel
+
+    class PortModel(BaseModel):
+        value: int
+
+    f = Fleet(sample_fleet_config)
+    f.register_schema("port", PortModel)
+
+    with pytest.raises(ValueError, match="Schema validation failed"):
+        f.push("port", "not_an_int")
+
+
+def test_register_schema_accepts_valid_value(sample_fleet_config, mock_mqtt_client):
+    from pydantic import BaseModel
+
+    class PortModel(BaseModel):
+        value: int
+
+    f = Fleet(sample_fleet_config)
+    f.connect()
+    f.register_schema("port", PortModel)
+
+    f.push("port", 8080)
 
 
 def test_username_pw_set_called_when_configured(mock_mqtt_client, sample_fleet_config):

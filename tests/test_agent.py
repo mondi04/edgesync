@@ -307,3 +307,24 @@ def test_subscribe_uses_config_qos(tmp_path, mock_mqtt_client):
 
     mock_mqtt_client.subscribe.assert_any_call("edgesync/broadcast", qos=1)
     mock_mqtt_client.subscribe.assert_any_call("edgesync/device/d", qos=1)
+
+
+def test_register_schema_rejects_invalid_value(tmp_path, mock_mqtt_client):
+    from pydantic import BaseModel
+
+    class PortModel(BaseModel):
+        value: int
+
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
+    a = Agent(cfg)
+    a.register_schema("port", PortModel)
+
+    sp = SyncPayload(key="port", value="not_an_int", source="x", targets=[])
+
+    class Msg:
+        payload = sp.model_dump_json().encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    a._on_message(None, None, Msg)
+
+    assert a.get("port", None) is None

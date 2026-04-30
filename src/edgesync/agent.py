@@ -40,6 +40,7 @@ class Agent:
         # Initialize state and threading primitives
         self._state: Dict[str, Any] = {}
         self._versions: Dict[str, int] = {}
+        self._schemas: Dict[str, Any] = {}
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._connected = threading.Event()
@@ -167,6 +168,10 @@ class Agent:
         with self._lock:
             return {**disk, **self._state}
 
+    def register_schema(self, key: str, model: Any) -> None:
+        """Register a Pydantic model for incoming payload validation."""
+        self._schemas[key] = model
+
     # Internal helpers
     def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[no-untyped-def]
         """Paho on_connect callback: subscribe to topics.
@@ -246,6 +251,17 @@ class Agent:
         # Check targets: empty == broadcast
         if sp.targets and self.config.device_id not in sp.targets:
             return
+
+        if sp.key in self._schemas:
+            try:
+                model = self._schemas[sp.key]
+                if isinstance(sp.value, dict):
+                    model.model_validate(sp.value)
+                else:
+                    model.model_validate({"value": sp.value})
+            except Exception as exc:
+                logger.warning("Schema validation rejected payload for key %s: %s", sp.key, exc)
+                return
 
         with self._lock:
             current_version = self._versions.get(sp.key, 0)

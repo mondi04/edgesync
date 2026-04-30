@@ -14,9 +14,10 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Type
 
 import paho.mqtt.client as mqtt
+from pydantic import BaseModel
 
 from .config import FleetConfig, SyncAck, SyncPayload
 
@@ -55,6 +56,11 @@ class Fleet:
         self._devices_lock = threading.Lock()
         self._seen_devices: set[str] = set()
         self._pong_data: Dict[str, Dict[str, Any]] = {}
+        self._schemas: Dict[str, Type[BaseModel]] = {}
+
+    def register_schema(self, key: str, model: Type[BaseModel]) -> None:
+        """Register a Pydantic model for validating values under `key`."""
+        self._schemas[key] = model
 
     # Connection management
     def connect(self) -> None:
@@ -122,6 +128,16 @@ class Fleet:
             self.connect()
         client = self._client
         assert client is not None
+
+        if key in self._schemas:
+            model_cls = self._schemas[key]
+            try:
+                if isinstance(value, dict):
+                    model_cls.model_validate(value)
+                else:
+                    model_cls.model_validate({"value": value})
+            except Exception as exc:
+                raise ValueError(f"Schema validation failed for key '{key}': {exc}") from exc
 
         sp = SyncPayload(key=key, value=value, source="fleet", targets=targets or [], qos=self.config.qos)
         payload_json = sp.model_dump_json()
