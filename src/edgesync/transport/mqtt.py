@@ -1,5 +1,5 @@
 import anyio
-from typing import Optional
+from typing import Any, Optional
 
 import paho.mqtt.client as mqtt
 
@@ -16,11 +16,11 @@ class MqttTransport:
         self.port = port
         self.client = mqtt.Client(
             client_id=client_id,
-            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+            callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
         )
         self._connected = anyio.Event()
 
-        def _on_connect(client, userdata, flags, rc, properties=None):
+        def _on_connect(client: Any, userdata: Any, flags: Any, rc: int, properties: Any = None) -> None:
             if rc == 0:
                 try:
                     self._connected.set()
@@ -30,7 +30,7 @@ class MqttTransport:
         self.client.on_connect = _on_connect
 
     async def connect(self, timeout: float = 5.0) -> None:
-        def _sync_connect():
+        def _sync_connect() -> None:
             self.client.connect(self.broker, self.port)
             self.client.loop_start()
 
