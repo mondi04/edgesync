@@ -157,9 +157,9 @@ class Agent:
         except Exception:
             logger.exception("Failed to subscribe to topics")
 
-    def _on_disconnect(self, client, userdata, rc, properties=None) -> None:  # type: ignore[override]
+    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[override]
         """Paho on_disconnect callback: mark disconnected and log."""
-        logger.warning("Disconnected from MQTT (rc=%s)", rc)
+        logger.warning("Disconnected from MQTT (rc=%s)", reason_code)
         self._connected.clear()
 
     def _on_message(self, client, userdata, message) -> None:
