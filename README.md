@@ -81,6 +81,16 @@ agent.start()  # blocks
 | `cache_path` | `Path` | `Path("~/.edgesync/cache")` |
 | `reconnect_interval` | `float` | `5.0` |
 | `log_level` | `Literal["DEBUG", "INFO", "WARNING", "ERROR"]` | `"INFO"` |
+| `ca_cert` | `Optional[Path]` | `None` |
+| `client_cert` | `Optional[Path]` | `None` |
+| `client_key` | `Optional[Path]` | `None` |
+| `username` | `Optional[str]` | `None` |
+| `password` | `Optional[str]` | `None` |
+| `lwt_enabled` | `bool` | `False` |
+| `lwt_payload` | `str` | `"offline"` |
+| `qos` | `Literal[0, 1, 2]` | `1` |
+| `metrics_port` | `Optional[int]` | `None` |
+| `signing_key` | `Optional[str]` | `None` |
 
 ## Offline Behaviour
 
