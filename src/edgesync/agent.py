@@ -257,7 +257,7 @@ class Agent:
 
             parent = self._cache_path.parent
             parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._cache_path.with_suffix(self._cache_path.suffix + ".tmp") if self._cache_path.suffix else self._cache_path.with_suffix(".tmp")
+            tmp = self._cache_path.with_name(self._cache_path.name + ".tmp")
             tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
             tmp.replace(self._cache_path)
         except Exception:
