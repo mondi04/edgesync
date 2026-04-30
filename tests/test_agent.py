@@ -199,3 +199,46 @@ def test_username_pw_not_called_when_not_configured(tmp_path, mock_mqtt_client):
     Agent(cfg)
 
     assert not mock_mqtt_client.username_pw_set.called
+
+
+def test_lwt_will_set_called_on_init(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+    )
+
+    Agent(cfg)
+
+    mock_mqtt_client.will_set.assert_called_once()
+
+
+def test_lwt_online_published_on_connect(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+    )
+    a = Agent(cfg)
+
+    a._on_connect(mock_mqtt_client, None, None, 0, None)
+
+    mock_mqtt_client.publish.assert_called_with(
+        "edgesync/status/d",
+        "online",
+        qos=1,
+        retain=True,
+    )
+
+
+def test_lwt_disabled_skips_will_set(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        lwt_enabled=False,
+    )
+
+    Agent(cfg)
+
+    assert not mock_mqtt_client.will_set.called

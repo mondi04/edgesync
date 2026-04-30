@@ -60,6 +60,14 @@ class Agent:
             )
         if self.config.username is not None:
             self._client.username_pw_set(self.config.username, self.config.password)
+        if self.config.lwt_enabled:
+            prefix = self.config.topic_prefix.rstrip("/")
+            self._client.will_set(
+                topic=f"{prefix}/status/{self.config.device_id}",
+                payload=self.config.lwt_payload,
+                qos=1,
+                retain=True,
+            )
         self._client.on_message = self._on_message
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
@@ -168,6 +176,17 @@ class Agent:
             client.subscribe(f"{prefix}/device/{self.config.device_id}")
         except Exception:
             logger.exception("Failed to subscribe to topics")
+
+        if self.config.lwt_enabled:
+            try:
+                self._client.publish(
+                    f"{prefix}/status/{self.config.device_id}",
+                    "online",
+                    qos=1,
+                    retain=True,
+                )
+            except Exception:
+                logger.exception("Failed to publish online status")
 
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[no-untyped-def]
         """Paho on_disconnect callback: mark disconnected and log."""

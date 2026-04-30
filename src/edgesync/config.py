@@ -35,6 +35,8 @@ class DeviceConfig(BaseModel):
     client_key: Optional[Path] = Field(None, description="Path to client private key")
     username: Optional[str] = Field(None, description="MQTT broker username")
     password: Optional[str] = Field(None, description="MQTT broker password")
+    lwt_enabled: bool = Field(True, description="Publish LWT when connection drops")
+    lwt_payload: str = Field("offline", description="LWT payload string")
 
     @field_validator("broker_url")
     @classmethod
