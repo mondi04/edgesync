@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 
 from edgesync.fleet import Fleet
 
@@ -25,45 +26,43 @@ def test_push_serialises_syncpayload(mock_mqtt_client, sample_fleet_config):
 
 def test_push_wait_ack_returns_per_device_success_map(mock_mqtt_client, sample_fleet_config):
     f = Fleet(sample_fleet_config)
-    original_wait = threading.Event.wait
+    f.connect()
 
-    def fake_wait(self, timeout=None):
-        if not getattr(fake_wait, "fired", False):
-            fake_wait.fired = True
+    def _deliver_acks():
+        time.sleep(0.05)  # Wait for push() to set up events
 
-            class AckMsg:
-                payload = json.dumps(
-                    {
-                        "key": "k",
-                        "version": 1,
-                        "device_id": "dev1",
-                        "success": True,
-                        "error": None,
-                    }
-                ).encode("utf-8")
-                topic = "edgesync/ack/dev1"
+        class AckMsg:
+            payload = json.dumps(
+                {
+                    "key": "k",
+                    "version": 1,
+                    "device_id": "dev1",
+                    "success": True,
+                    "error": None,
+                }
+            ).encode("utf-8")
+            topic = "edgesync/ack/dev1"
 
-            class AckMsg2:
-                payload = json.dumps(
-                    {
-                        "key": "k",
-                        "version": 1,
-                        "device_id": "dev2",
-                        "success": False,
-                        "error": "boom",
-                    }
-                ).encode("utf-8")
-                topic = "edgesync/ack/dev2"
+        class AckMsg2:
+            payload = json.dumps(
+                {
+                    "key": "k",
+                    "version": 1,
+                    "device_id": "dev2",
+                    "success": False,
+                    "error": "boom",
+                }
+            ).encode("utf-8")
+            topic = "edgesync/ack/dev2"
 
-            f._on_message(None, None, AckMsg)
-            f._on_message(None, None, AckMsg2)
-        return True
+        f._on_message(None, None, AckMsg)
+        f._on_message(None, None, AckMsg2)
 
-    threading.Event.wait = fake_wait  # type: ignore[assignment]
-    try:
-        results = f.push("k", 1, targets=["dev1", "dev2"], wait_ack=True, timeout=0.1)
-    finally:
-        threading.Event.wait = original_wait  # type: ignore[assignment]
+    t = threading.Thread(target=_deliver_acks, daemon=True)
+    t.start()
+
+    results = f.push("k", 1, targets=["dev1", "dev2"], wait_ack=True, timeout=0.5)
+    t.join(timeout=1.0)
 
     assert results == {"dev1": True, "dev2": False}
 
