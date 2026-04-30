@@ -141,7 +141,7 @@ class Agent:
             return {**disk, **self._state}
 
     # Internal helpers
-    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[override]
+    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[no-untyped-def]
         """Paho on_connect callback: subscribe to topics.
 
         Sets the connected event so the main loop stops attempting reconnects.
@@ -156,12 +156,12 @@ class Agent:
         except Exception:
             logger.exception("Failed to subscribe to topics")
 
-    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[override]
+    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[no-untyped-def]
         """Paho on_disconnect callback: mark disconnected and log."""
         logger.warning("Disconnected from MQTT (rc=%s)", reason_code)
         self._connected.clear()
 
-    def _on_message(self, client, userdata, message) -> None:
+    def _on_message(self, client, userdata, message) -> None:  # type: ignore[no-untyped-def]
         """Handle incoming MQTT messages, update state and run hooks.
 
         The message payload is expected to be JSON matching `SyncPayload`.

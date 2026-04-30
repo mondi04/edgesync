@@ -244,15 +244,15 @@ class Fleet:
             return list(self._seen_devices)
 
     # MQTT callbacks
-    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[override]
+    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[no-untyped-def]
         logger.info("Fleet connected to MQTT (rc=%s)", rc)
         self._connected.set()
 
-    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[override]
+    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:  # type: ignore[no-untyped-def]
         logger.warning("Fleet disconnected from MQTT (rc=%s)", reason_code)
         self._connected.clear()
 
-    def _on_message(self, client, userdata, message) -> None:
+    def _on_message(self, client, userdata, message) -> None:  # type: ignore[no-untyped-def]
         topic = message.topic
         try:
             payload_text = message.payload.decode("utf-8")
