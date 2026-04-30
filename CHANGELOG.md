@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Add missing `import asyncio` in `agent.py` (BUG-001)
+- Correct paho v2 `on_disconnect` callback signature in `agent.py` and `fleet.py`
+- Simplify atomic cache tmp-path logic in `Agent._save_cache()`
+- Use `run_coroutine_threadsafe` for async hooks called from paho callback threads
+- Patch all `mqtt.Client` import paths in test mock fixture
+
+### Changed
+- Rewrite `test_push_wait_ack_returns_per_device_success_map` without fragile
+  `threading.Event.wait` monkeypatching
+
 ## [0.1.0] - 2026-04-30
 
 ### Added
