@@ -179,7 +179,7 @@ def write_env_file(path: Union[str, Path]) -> _Callback:
             lines[key] = str(new_value)
 
             # Write atomically
-            tmp = p.with_suffix(p.suffix + ".tmp")
+            tmp = p.with_name(p.name + ".tmp")
             tmp.write_text("\n".join(f"{k}={v}" for k, v in lines.items()), encoding="utf-8")
             tmp.replace(p)
         except Exception as exc:
