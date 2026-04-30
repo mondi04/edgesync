@@ -7,7 +7,7 @@ hooks when values change.
 
 from __future__ import annotations
 
-import anyio
+import asyncio
 import json
 import logging
 import threading
@@ -15,6 +15,7 @@ import time
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
+import anyio
 import paho.mqtt.client as mqtt
 
 from .config import DeviceConfig, SyncAck, SyncPayload
