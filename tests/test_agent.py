@@ -20,7 +20,37 @@ def test_save_cache_writes_atomically(tmp_path, mock_mqtt_client):
     a._save_cache()
     assert p.exists()
     data = json.loads(p.read_text(encoding="utf-8"))
-    assert data["k"] == "v"
+    assert data["schema_version"] == 1
+    assert data["device_id"] == "d"
+    assert data["state"] == {"k": "v"}
+
+
+def test_load_cache_reads_legacy_format(tmp_path, mock_mqtt_client):
+    p = tmp_path / "cache.json"
+    p.write_text(json.dumps({"legacy": 1}), encoding="utf-8")
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=p)
+    a = Agent(cfg, hooks=None)
+
+    assert a._load_cache() == {"legacy": 1}
+
+
+def test_load_cache_reads_envelope_format(tmp_path, mock_mqtt_client):
+    p = tmp_path / "cache.json"
+    p.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "device_id": "d",
+                "updated_at": 1,
+                "state": {"wrapped": 1},
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=p)
+    a = Agent(cfg, hooks=None)
+
+    assert a._load_cache() == {"wrapped": 1}
 
 
 def test_on_message_updates_state_and_triggers_hook(tmp_path, mock_mqtt_client):
@@ -106,6 +136,26 @@ def test_snapshot_merges_disk_and_memory(tmp_path, mock_mqtt_client):
     merged = a.snapshot()
 
     assert merged == {"disk_only": 1, "memory_only": 2, "shared": "memory"}
+
+
+def test_snapshot_works_with_envelope_cache(tmp_path, mock_mqtt_client):
+    cache_path = tmp_path / "cache.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "device_id": "d",
+                "updated_at": 1,
+                "state": {"disk_only": 1, "shared": "disk"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=cache_path)
+    a = Agent(cfg)
+    a._state = {"memory_only": 2, "shared": "memory"}
+
+    assert a.snapshot() == {"disk_only": 1, "memory_only": 2, "shared": "memory"}
 
 
 def test_on_message_publishes_ack_and_updates_versions(tmp_path, mock_mqtt_client):

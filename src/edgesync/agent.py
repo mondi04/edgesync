@@ -267,7 +267,7 @@ class Agent:
             logger.exception("Failed to publish ACK for key %s", sp.key)
 
     def _load_cache(self) -> Dict[str, Any]:
-        """Load the JSON cache from disk.
+        """Load the JSON cache from disk, supporting legacy and envelope formats.
 
         Returns an empty dict if the cache file is missing or corrupt.
         """
@@ -275,21 +275,35 @@ class Agent:
             if not self._cache_path.exists():
                 return {}
             text = self._cache_path.read_text(encoding="utf-8")
-            return json.loads(text) if text.strip() else {}
+            if not text.strip():
+                return {}
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("schema_version") == 1:
+                state = data.get("state", {})
+                return state if isinstance(state, dict) else {}
+            if isinstance(data, dict):
+                return data
+            return {}
         except Exception:
             logger.exception("Failed to load cache from %s", self._cache_path)
             return {}
 
     def _save_cache(self) -> None:
-        """Atomically write the in-memory state to the JSON cache file."""
+        """Atomically write the in-memory state using the versioned envelope format."""
         try:
             with self._lock:
                 state = dict(self._state)
 
+            envelope = {
+                "schema_version": 1,
+                "device_id": self.config.device_id,
+                "updated_at": int(time.time()),
+                "state": state,
+            }
             parent = self._cache_path.parent
             parent.mkdir(parents=True, exist_ok=True)
             tmp = self._cache_path.with_name(self._cache_path.name + ".tmp")
-            tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(envelope, indent=2), encoding="utf-8")
             tmp.replace(self._cache_path)
         except Exception:
             logger.exception("Failed to write cache to %s", self._cache_path)
