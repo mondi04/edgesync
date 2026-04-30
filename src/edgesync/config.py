@@ -39,6 +39,7 @@ class DeviceConfig(BaseModel):
     lwt_payload: str = Field("offline", description="LWT payload string")
     qos: Literal[0, 1] = Field(0, description="MQTT QoS level for this device")
     metrics_port: Optional[int] = Field(None, description="Expose Prometheus metrics on this port")
+    signing_key: Optional[str] = Field(None, description="Shared HMAC-SHA256 key for payload signing")
 
     @field_validator("broker_url")
     @classmethod
@@ -72,6 +73,7 @@ class FleetConfig(BaseModel):
     username: Optional[str] = Field(None, description="MQTT broker username")
     password: Optional[str] = Field(None, description="MQTT broker password")
     qos: Literal[0, 1] = Field(0, description="Default QoS for fleet publish operations")
+    signing_key: Optional[str] = Field(None, description="Shared HMAC-SHA256 key for payload signing")
 
     @field_validator("broker_url")
     @classmethod

@@ -328,3 +328,71 @@ def test_register_schema_rejects_invalid_value(tmp_path, mock_mqtt_client):
     a._on_message(None, None, Msg)
 
     assert a.get("port", None) is None
+
+
+def test_signed_payload_accepted(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        signing_key="shared-secret",
+    )
+    agent = Agent(cfg)
+    sp = SyncPayload(key="flask_port", value=8080, source="sender", targets=[])
+    payload_data = json.loads(sp.model_dump_json())
+    payload_json = json.dumps(payload_data, separators=(",", ":"), sort_keys=True)
+
+    import hashlib
+    import hmac
+
+    payload_data["sig"] = hmac.new(
+        b"shared-secret",
+        payload_json.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    class Msg:
+        payload = json.dumps(payload_data).encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    agent._on_message(None, None, Msg)
+
+    assert agent.get("flask_port") == 8080
+
+
+def test_unsigned_payload_rejected_when_signing_key_set(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        signing_key="shared-secret",
+    )
+    agent = Agent(cfg)
+    sp = SyncPayload(key="flask_port", value=8080, source="sender", targets=[])
+
+    class Msg:
+        payload = sp.model_dump_json().encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    agent._on_message(None, None, Msg)
+
+    assert agent.get("flask_port", None) is None
+
+
+def test_tampered_payload_rejected(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        signing_key="shared-secret",
+    )
+    agent = Agent(cfg)
+    payload_data = {"key": "flask_port", "value": 8080, "version": 1, "source": "sender", "targets": [], "sig": "bad"}
+
+    class Msg:
+        payload = json.dumps(payload_data).encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    agent._on_message(None, None, Msg)
+
+    assert agent.get("flask_port", None) is None

@@ -93,6 +93,25 @@ def test_fleetconfig_accepts_username_password():
     assert cfg.password == "secret"
 
 
+def test_deviceconfig_accepts_signing_key():
+    cfg = DeviceConfig(
+        device_id="x",
+        broker_url="mqtt://127.0.0.1:1883",
+        signing_key="shared-secret",
+    )
+
+    assert cfg.signing_key == "shared-secret"
+
+
+def test_fleetconfig_accepts_signing_key():
+    cfg = FleetConfig(
+        broker_url="mqtt://127.0.0.1:1883",
+        signing_key="shared-secret",
+    )
+
+    assert cfg.signing_key == "shared-secret"
+
+
 def test_syncpayload_accepts_qos():
     sp = SyncPayload(key="k", value=1, source="d", qos=1)
 

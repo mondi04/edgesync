@@ -8,7 +8,9 @@ hooks when values change.
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
+import hmac as _hmac
 import ssl
 import threading
 import time
@@ -241,6 +243,24 @@ class Agent:
             except Exception:
                 logger.exception("Failed to publish pong for ping topic")
             return
+
+        if self.config.signing_key:
+            sig = data.pop("sig", None)
+            if not sig:
+                logger.warning(
+                    "Dropping unsigned payload for key %s (signing_key configured)",
+                    data.get("key"),
+                )
+                return
+            raw = json.dumps(data, separators=(",", ":"), sort_keys=True)
+            expected = _hmac.new(
+                self.config.signing_key.encode("utf-8"),
+                raw.encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            if not _hmac.compare_digest(sig, expected):
+                logger.warning("Dropping payload with invalid signature for key %s", data.get("key"))
+                return
 
         try:
             sp = SyncPayload.from_dict(data)

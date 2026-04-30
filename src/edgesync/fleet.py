@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import hashlib
+import hmac as _hmac
 import ssl
 import threading
 import time
@@ -140,7 +142,13 @@ class Fleet:
                 raise ValueError(f"Schema validation failed for key '{key}': {exc}") from exc
 
         sp = SyncPayload(key=key, value=value, source="fleet", targets=targets or [], qos=self.config.qos)
-        payload_json = sp.model_dump_json()
+        payload_data = json.loads(sp.model_dump_json())
+        payload_json = json.dumps(payload_data, separators=(",", ":"), sort_keys=True)
+
+        if self.config.signing_key:
+            signature = _hmac.new(self.config.signing_key.encode("utf-8"), payload_json.encode("utf-8"), hashlib.sha256).hexdigest()
+            payload_data["sig"] = signature
+            payload_json = json.dumps(payload_data)
 
         prefix = self.config.topic_prefix.rstrip("/")
 
