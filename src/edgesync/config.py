@@ -38,6 +38,7 @@ class DeviceConfig(BaseModel):
     lwt_enabled: bool = Field(True, description="Publish LWT when connection drops")
     lwt_payload: str = Field("offline", description="LWT payload string")
     qos: Literal[0, 1] = Field(0, description="MQTT QoS level for this device")
+    metrics_port: Optional[int] = Field(None, description="Expose Prometheus metrics on this port")
 
     @field_validator("broker_url")
     @classmethod

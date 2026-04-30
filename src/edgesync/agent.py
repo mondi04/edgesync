@@ -20,6 +20,7 @@ import paho.mqtt.client as mqtt
 
 from .config import DeviceConfig, SyncAck, SyncPayload
 from .hooks import SyncHook
+from .metrics import MetricsStore, start_metrics_server
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ class Agent:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._connected = threading.Event()
+        self._metrics: Optional[MetricsStore] = None
 
         # Cache file
         self._cache_path = self.config.cache_path.expanduser()
@@ -77,6 +79,10 @@ class Agent:
             self._state = self._load_cache()
         except Exception:
             self._state = {}
+
+        if self.config.metrics_port is not None:
+            self._metrics = MetricsStore(self.config.device_id)
+            start_metrics_server(self.config.metrics_port, self._metrics)
 
     # Public API
     def start(self) -> None:
@@ -236,6 +242,12 @@ class Agent:
         except Exception:
             logger.exception("Failed to save cache after update")
 
+        if self._metrics:
+            with self._lock:
+                cache_key_count = len(self._state)
+            self._metrics.record_sync(sp.key)
+            self._metrics.set_cache_keys(cache_key_count)
+
         # Trigger hooks (best-effort)
         ack_success = True
         ack_error: Optional[str] = None
@@ -249,6 +261,9 @@ class Agent:
                 ack_success = False
                 ack_error = str(exc)
                 logger.exception("Hooks triggered exception for key %s", sp.key)
+
+        if self._metrics and not ack_success:
+            self._metrics.record_hook_error(sp.key)
 
         ack = SyncAck(
             key=sp.key,
