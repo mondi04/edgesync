@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from edgesync.config import FleetConfig
 from edgesync.fleet import Fleet
 
 
@@ -248,3 +249,33 @@ def test_username_pw_not_called_when_not_configured(mock_mqtt_client, sample_fle
     f.connect()
 
     assert not mock_mqtt_client.username_pw_set.called
+
+
+def test_connect_falls_back_to_secondary_broker(mock_mqtt_client):
+    cfg = FleetConfig(
+        broker_url="mqtt://primary.example:1883",
+        broker_urls=["mqtt://secondary.example:1883"],
+    )
+    mock_mqtt_client.connect.side_effect = [Exception("boom"), None]
+
+    f = Fleet(cfg)
+    f.connect()
+
+    assert mock_mqtt_client.connect.call_args_list[0].args == ("primary.example", 1883)
+    assert mock_mqtt_client.connect.call_args_list[1].args == ("secondary.example", 1883)
+
+
+def test_disconnect_rotates_to_next_broker(mock_mqtt_client):
+    cfg = FleetConfig(
+        broker_url="mqtt://primary.example:1883",
+        broker_urls=["mqtt://secondary.example:1883"],
+    )
+
+    f = Fleet(cfg)
+    f.connect()
+    f.disconnect()
+
+    mock_mqtt_client.connect.reset_mock()
+    f.connect()
+
+    assert mock_mqtt_client.connect.call_args_list[0].args == ("secondary.example", 1883)

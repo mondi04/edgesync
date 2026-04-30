@@ -49,6 +49,7 @@ class Fleet:
         self._client: Optional[mqtt.Client] = None
         self._lock = threading.Lock()
         self._connected = threading.Event()
+        self._broker_index = 0
 
         # Ack waiting state
         self._ack_events: Dict[str, threading.Event] = {}
@@ -74,31 +75,46 @@ class Fleet:
         if self._client is not None:
             return
 
-        client = mqtt.Client(
-            callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
-        )
-        if self.config.broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
-            client.tls_set(
-                ca_certs=str(self.config.ca_cert) if self.config.ca_cert else None,
-                certfile=str(self.config.client_cert) if self.config.client_cert else None,
-                keyfile=str(self.config.client_key) if self.config.client_key else None,
-                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+        brokers = self._broker_candidates()
+        if not brokers:
+            raise ValueError("No MQTT brokers configured")
+
+        start_index = self._broker_index % len(brokers)
+        last_exc: Optional[Exception] = None
+        for offset in range(len(brokers)):
+            broker_url = brokers[(start_index + offset) % len(brokers)]
+            client = mqtt.Client(
+                callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
             )
-        if self.config.username is not None:
-            client.username_pw_set(self.config.username, self.config.password)
-        client.on_message = self._on_message
-        client.on_connect = self._on_connect
-        client.on_disconnect = self._on_disconnect
+            if broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
+                client.tls_set(
+                    ca_certs=str(self.config.ca_cert) if self.config.ca_cert else None,
+                    certfile=str(self.config.client_cert) if self.config.client_cert else None,
+                    keyfile=str(self.config.client_key) if self.config.client_key else None,
+                    tls_version=ssl.PROTOCOL_TLS_CLIENT,
+                )
+            if self.config.username is not None:
+                client.username_pw_set(self.config.username, self.config.password)
+            client.on_message = self._on_message
+            client.on_connect = self._on_connect
+            client.on_disconnect = self._on_disconnect
 
-        host, port = self._parse_broker(self.config.broker_url)
-        try:
-            client.connect(host, port)
-            client.loop_start()
-        except Exception:
-            logger.exception("Failed to connect MQTT to %s:%s", host, port)
-            raise
+            host, port = self._parse_broker(broker_url)
+            try:
+                client.connect(host, port)
+                client.loop_start()
+            except Exception as exc:
+                logger.exception("Failed to connect MQTT to %s:%s", host, port)
+                last_exc = exc
+                continue
 
-        self._client = client
+            self._client = client
+            self._broker_index = (start_index + offset) % len(brokers)
+            return
+
+        if last_exc is not None:
+            raise last_exc
+        raise ConnectionError("Unable to connect to any configured MQTT broker")
 
     def disconnect(self) -> None:
         """Disconnect and stop the MQTT client."""
@@ -109,6 +125,9 @@ class Fleet:
             self._client.loop_stop()
         finally:
             self._client = None
+            brokers = self._broker_candidates()
+            if brokers:
+                self._broker_index = (self._broker_index + 1) % len(brokers)
 
     def __enter__(self) -> "Fleet":
         self.connect()
@@ -365,6 +384,14 @@ class Fleet:
                     "cache_age_seconds": pong_data.get("cache_age_seconds"),
                 }
             return
+
+    def _broker_candidates(self) -> List[str]:
+        """Return broker_url followed by broker_urls, deduplicated in order."""
+        brokers: List[str] = []
+        for broker_url in [self.config.broker_url, *self.config.broker_urls]:
+            if broker_url not in brokers:
+                brokers.append(broker_url)
+        return brokers
 
     @staticmethod
     def _parse_broker(broker_url: str) -> tuple[str, int]:

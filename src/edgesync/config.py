@@ -67,6 +67,7 @@ class FleetConfig(BaseModel):
     broker_url: str = Field(..., description='MQTT broker URL for the fleet')
     topic_prefix: str = Field("edgesync", description="Topic prefix used for fleet messages")
     default_targets: List[str] = Field(default_factory=list, description="Default targets for sync operations; empty = broadcast to all")
+    broker_urls: List[str] = Field(default_factory=list, description="Fallback broker URLs tried after broker_url")
     ca_cert: Optional[Path] = Field(None, description="Path to CA certificate for TLS")
     client_cert: Optional[Path] = Field(None, description="Path to client certificate")
     client_key: Optional[Path] = Field(None, description="Path to client private key")

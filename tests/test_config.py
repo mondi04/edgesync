@@ -112,6 +112,15 @@ def test_fleetconfig_accepts_signing_key():
     assert cfg.signing_key == "shared-secret"
 
 
+def test_fleetconfig_accepts_broker_urls():
+    cfg = FleetConfig(
+        broker_url="mqtt://127.0.0.1:1883",
+        broker_urls=["mqtt://127.0.0.2:1883"],
+    )
+
+    assert cfg.broker_urls == ["mqtt://127.0.0.2:1883"]
+
+
 def test_syncpayload_accepts_qos():
     sp = SyncPayload(key="k", value=1, source="d", qos=1)
 
