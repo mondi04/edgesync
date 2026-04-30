@@ -33,6 +33,8 @@ class DeviceConfig(BaseModel):
     ca_cert: Optional[Path] = Field(None, description="Path to CA certificate for TLS")
     client_cert: Optional[Path] = Field(None, description="Path to client certificate")
     client_key: Optional[Path] = Field(None, description="Path to client private key")
+    username: Optional[str] = Field(None, description="MQTT broker username")
+    password: Optional[str] = Field(None, description="MQTT broker password")
 
     @field_validator("broker_url")
     @classmethod
@@ -63,6 +65,8 @@ class FleetConfig(BaseModel):
     ca_cert: Optional[Path] = Field(None, description="Path to CA certificate for TLS")
     client_cert: Optional[Path] = Field(None, description="Path to client certificate")
     client_key: Optional[Path] = Field(None, description="Path to client private key")
+    username: Optional[str] = Field(None, description="MQTT broker username")
+    password: Optional[str] = Field(None, description="MQTT broker password")
 
     @field_validator("broker_url")
     @classmethod

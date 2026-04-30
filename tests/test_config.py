@@ -56,6 +56,18 @@ def test_deviceconfig_accepts_ca_cert_path(tmp_path):
     assert cfg.client_key == tmp_path / "client.key"
 
 
+def test_deviceconfig_accepts_username_password():
+    cfg = DeviceConfig(
+        device_id="x",
+        broker_url="mqtt://127.0.0.1:1883",
+        username="user",
+        password="secret",
+    )
+
+    assert cfg.username == "user"
+    assert cfg.password == "secret"
+
+
 def test_fleetconfig_accepts_tls_fields(tmp_path):
     ca_cert = tmp_path / "ca.pem"
     cfg = FleetConfig(
@@ -68,6 +80,17 @@ def test_fleetconfig_accepts_tls_fields(tmp_path):
     assert cfg.ca_cert == ca_cert
     assert cfg.client_cert == tmp_path / "client.pem"
     assert cfg.client_key == tmp_path / "client.key"
+
+
+def test_fleetconfig_accepts_username_password():
+    cfg = FleetConfig(
+        broker_url="mqtt://127.0.0.1:1883",
+        username="user",
+        password="secret",
+    )
+
+    assert cfg.username == "user"
+    assert cfg.password == "secret"
 
 
 def test_syncack_rejects_invalid_data():

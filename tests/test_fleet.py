@@ -145,3 +145,20 @@ def test_tls_not_called_for_plain_mqtt(mock_mqtt_client, sample_fleet_config):
     f.connect()
 
     assert not mock_mqtt_client.tls_set.called
+
+
+def test_username_pw_set_called_when_configured(mock_mqtt_client, sample_fleet_config):
+    cfg = sample_fleet_config.model_copy(update={"username": "user", "password": "secret"})
+    f = Fleet(cfg)
+
+    f.connect()
+
+    mock_mqtt_client.username_pw_set.assert_called_once_with("user", "secret")
+
+
+def test_username_pw_not_called_when_not_configured(mock_mqtt_client, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+
+    f.connect()
+
+    assert not mock_mqtt_client.username_pw_set.called

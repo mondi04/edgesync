@@ -173,3 +173,29 @@ def test_tls_not_called_for_plain_mqtt(tmp_path, mock_mqtt_client):
     Agent(cfg)
 
     assert not mock_mqtt_client.tls_set.called
+
+
+def test_username_pw_set_called_when_configured(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        username="user",
+        password="secret",
+    )
+
+    Agent(cfg)
+
+    mock_mqtt_client.username_pw_set.assert_called_once_with("user", "secret")
+
+
+def test_username_pw_not_called_when_not_configured(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+    )
+
+    Agent(cfg)
+
+    assert not mock_mqtt_client.username_pw_set.called

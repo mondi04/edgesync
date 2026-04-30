@@ -58,6 +58,8 @@ class Agent:
                 keyfile=str(self.config.client_key) if self.config.client_key else None,
                 tls_version=ssl.PROTOCOL_TLS_CLIENT,
             )
+        if self.config.username is not None:
+            self._client.username_pw_set(self.config.username, self.config.password)
         self._client.on_message = self._on_message
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
