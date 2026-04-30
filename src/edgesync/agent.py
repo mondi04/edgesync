@@ -54,7 +54,7 @@ class Agent:
         # MQTT client (use paho callback API v2)
         self._client = mqtt.Client(
             client_id=self.config.device_id,
-            callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
         )
         if self.config.broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
             self._client.tls_set(

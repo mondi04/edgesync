@@ -84,7 +84,7 @@ class Fleet:
         for offset in range(len(brokers)):
             broker_url = brokers[(start_index + offset) % len(brokers)]
             client = mqtt.Client(
-                callback_api_version=getattr(mqtt, "CallbackAPIVersion").VERSION2,
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             )
             if broker_url.startswith("mqtts://") or self.config.ca_cert is not None or self.config.client_cert is not None or self.config.client_key is not None:
                 client.tls_set(
