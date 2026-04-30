@@ -1,0 +1,38 @@
+site_name: edgesync
+site_description: Lightweight config sync for edge devices via MQTT
+site_url: https://edgesync.readthedocs.io
+repo_url: https://github.com/your-org/edgesync
+repo_name: edgesync
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: cyan
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - content.code.copy
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - Quick Start: quickstart.md
+  - Config Reference: config-reference.md
+  - Hooks Cookbook: hooks-cookbook.md
+  - CLI: cli.md
+  - Security: security.md
+  - Changelog: changelog.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences
