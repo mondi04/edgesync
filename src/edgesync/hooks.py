@@ -61,27 +61,26 @@ class SyncHook:
                     try:
                         loop = asyncio.get_running_loop()
                     except RuntimeError:
-                        # No running loop — run synchronously until complete
-                        loop = asyncio.new_event_loop()
-                        asyncio.set_event_loop(loop)
+                        loop = None
 
+                    if loop is not None and loop.is_running():
+                        # We are in a foreign thread (paho callback) — pass coroutine safely
+                        future = asyncio.run_coroutine_threadsafe(coro, loop)
                         try:
-                            loop.run_until_complete(coro)
-                        except Exception as exc:  # pragma: no cover - defensive
+                            future.result(timeout=5)
+                        except Exception as exc:
+                            errors.append(exc)
+                            logger.exception("Async hook raised: %s", exc)
+                    else:
+                        # No running loop — run synchronously until complete
+                        new_loop = asyncio.new_event_loop()
+                        try:
+                            new_loop.run_until_complete(coro)
+                        except Exception as exc:
                             errors.append(exc)
                             logger.exception("Async hook raised while running synchronously: %s", exc)
-                    else:
-                        # Running loop — schedule task and attach exception handler
-                        task = loop.create_task(coro)
-
-                        def _on_done(t: asyncio.Task[Any]) -> None:
-                            try:
-                                t.result()
-                            except Exception as exc:  # pragma: no cover - defensive
-                                errors.append(exc)
-                                logger.exception("Async hook raised in task: %s", exc)
-
-                        task.add_done_callback(_on_done)
+                        finally:
+                            new_loop.close()
                 else:
                     cb(key, old_value, new_value)
             except Exception as exc:
