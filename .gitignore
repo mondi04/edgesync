@@ -39,6 +39,7 @@ Thumbs.db
 # edgesync runtime
 ~/.edgesync/
 *.tmp
+*.json.tmp
 
 # Scratch / lokale Projektdateien
 edgesync_project_structure.svg
