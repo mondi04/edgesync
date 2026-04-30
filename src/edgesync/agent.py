@@ -7,6 +7,7 @@ hooks when values change.
 
 from __future__ import annotations
 
+import anyio
 import json
 import logging
 import threading
@@ -16,7 +17,7 @@ from urllib.parse import urlparse
 
 import paho.mqtt.client as mqtt
 
-from .config import DeviceConfig, SyncPayload
+from .config import DeviceConfig, SyncAck, SyncPayload
 from .hooks import SyncHook
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class Agent:
 
         # Initialize state and threading primitives
         self._state: Dict[str, Any] = {}
+        self._versions: Dict[str, int] = {}
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._connected = threading.Event()
@@ -44,7 +46,7 @@ class Agent:
         self._cache_path = self.config.cache_path.expanduser()
 
         # MQTT client (use paho callback API v2)
-        self._client = mqtt.Client(client_id=self.config.device_id, callback_api_version=mqtt.CallbackAPIVersion.VERSION_2)
+        self._client = mqtt.Client(client_id=self.config.device_id, callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
         self._client.on_message = self._on_message
         self._client.on_connect = self._on_connect
         self._client.on_disconnect = self._on_disconnect
@@ -97,8 +99,7 @@ class Agent:
         This allows starting the agent from an asyncio program without
         blocking the event loop.
         """
-        loop = asyncio.get_event_loop()  # type: ignore[name-defined]
-        await loop.run_in_executor(None, self.start)
+        await anyio.to_thread.run_sync(self.start)
 
     def stop(self) -> None:
         """Signal the agent to stop and save cache.
@@ -120,6 +121,24 @@ class Agent:
         # Not in memory: try loading from cache on disk
         cache = self._load_cache()
         return cache.get(key, default)
+
+    def get_all(self) -> Dict[str, Any]:
+        """Return a shallow copy of the full in-memory state.
+
+        The method is thread-safe.
+        """
+        with self._lock:
+            return dict(self._state)
+
+    def snapshot(self) -> Dict[str, Any]:
+        """Return state merged with on-disk cache.
+
+        Disk values fill in missing keys, while in-memory state wins for keys
+        currently held by the agent.
+        """
+        disk = self._load_cache()
+        with self._lock:
+            return {**disk, **self._state}
 
     # Internal helpers
     def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[override]
@@ -164,21 +183,56 @@ class Agent:
         if sp.targets and self.config.device_id not in sp.targets:
             return
 
-        # Update state and persist cache
         with self._lock:
+            current_version = self._versions.get(sp.key, 0)
+            if sp.version <= current_version:
+                logger.debug(
+                    "Skipping stale payload for key %s (v%s <= v%s)",
+                    sp.key,
+                    sp.version,
+                    current_version,
+                )
+                return
+
             old = self._state.get(sp.key)
+            self._versions[sp.key] = sp.version
             self._state[sp.key] = sp.value
-            try:
-                self._save_cache()
-            except Exception:
-                logger.exception("Failed to save cache after update")
+
+        # Update state and persist cache
+        try:
+            self._save_cache()
+        except Exception:
+            logger.exception("Failed to save cache after update")
 
         # Trigger hooks (best-effort)
+        ack_success = True
+        ack_error: Optional[str] = None
         if self.hooks:
             try:
-                self.hooks.trigger(sp.key, old, sp.value)
-            except Exception:
+                errors = self.hooks.trigger(sp.key, old, sp.value)
+                if errors:
+                    ack_success = False
+                    ack_error = str(errors[0])
+            except Exception as exc:
+                ack_success = False
+                ack_error = str(exc)
                 logger.exception("Hooks triggered exception for key %s", sp.key)
+
+        ack = SyncAck(
+            key=sp.key,
+            version=sp.version,
+            device_id=self.config.device_id,
+            success=ack_success,
+            error=ack_error,
+        )
+        prefix = self.config.topic_prefix.rstrip("/")
+        try:
+            self._client.publish(
+                f"{prefix}/ack/{self.config.device_id}",
+                ack.model_dump_json(),
+            )
+        except Exception:
+            logger.exception("Failed to publish ACK for key %s", sp.key)
 
     def _load_cache(self) -> Dict[str, Any]:
         """Load the JSON cache from disk.
@@ -197,10 +251,13 @@ class Agent:
     def _save_cache(self) -> None:
         """Atomically write the in-memory state to the JSON cache file."""
         try:
+            with self._lock:
+                state = dict(self._state)
+
             parent = self._cache_path.parent
             parent.mkdir(parents=True, exist_ok=True)
             tmp = self._cache_path.with_suffix(self._cache_path.suffix + ".tmp") if self._cache_path.suffix else self._cache_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._state, indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
             tmp.replace(self._cache_path)
         except Exception:
             logger.exception("Failed to write cache to %s", self._cache_path)

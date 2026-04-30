@@ -23,6 +23,15 @@ def test_syncpayload_from_dict_roundtrip():
     assert dumped["source"] == data["source"]
 
 
+def test_syncpayload_version_advances_for_later_events(monkeypatch):
+    monkeypatch.setattr("edgesync.config.time.time", lambda: 1000)
+    first = SyncPayload(key="k", value=1, source="d")
+    monkeypatch.setattr("edgesync.config.time.time", lambda: 1001)
+    second = SyncPayload(key="k", value=2, source="d")
+
+    assert second.version > first.version
+
+
 def test_deviceconfig_validates_broker_url():
     # valid
     DeviceConfig(device_id="x", broker_url="mqtt://127.0.0.1:1883")
@@ -35,3 +44,10 @@ def test_deviceconfig_validates_broker_url():
 def test_syncack_rejects_invalid_data():
     with pytest.raises(ValidationError):
         SyncAck.model_validate({"key": "k"})
+
+
+def test_syncack_accepts_success_and_error_fields():
+    ack = SyncAck(key="k", version=1, device_id="d", success=False, error="boom")
+
+    assert ack.success is False
+    assert ack.error == "boom"

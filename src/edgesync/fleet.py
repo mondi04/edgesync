@@ -52,7 +52,7 @@ class Fleet:
         if self._client is not None:
             return
 
-        client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION_2)
+        client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
         client.on_message = self._on_message
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect

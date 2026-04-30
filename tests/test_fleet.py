@@ -1,10 +1,6 @@
 import json
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+import threading
 
-import pytest
-
-from edgesync.config import FleetConfig
 from edgesync.fleet import Fleet
 
 
@@ -27,6 +23,51 @@ def test_push_serialises_syncpayload(mock_mqtt_client, sample_fleet_config):
     assert data["value"]["a"] == 1
 
 
+def test_push_wait_ack_returns_per_device_success_map(mock_mqtt_client, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+    original_wait = threading.Event.wait
+
+    def fake_wait(self, timeout=None):
+        if not getattr(fake_wait, "fired", False):
+            fake_wait.fired = True
+
+            class AckMsg:
+                payload = json.dumps(
+                    {
+                        "key": "k",
+                        "version": 1,
+                        "device_id": "dev1",
+                        "success": True,
+                        "error": None,
+                    }
+                ).encode("utf-8")
+                topic = "edgesync/ack/dev1"
+
+            class AckMsg2:
+                payload = json.dumps(
+                    {
+                        "key": "k",
+                        "version": 1,
+                        "device_id": "dev2",
+                        "success": False,
+                        "error": "boom",
+                    }
+                ).encode("utf-8")
+                topic = "edgesync/ack/dev2"
+
+            f._on_message(None, None, AckMsg)
+            f._on_message(None, None, AckMsg2)
+        return True
+
+    threading.Event.wait = fake_wait  # type: ignore[assignment]
+    try:
+        results = f.push("k", 1, targets=["dev1", "dev2"], wait_ack=True, timeout=0.1)
+    finally:
+        threading.Event.wait = original_wait  # type: ignore[assignment]
+
+    assert results == {"dev1": True, "dev2": False}
+
+
 def test_push_file_reads_yaml_and_calls_push(monkeypatch, tmp_path, sample_fleet_config):
     f = Fleet(sample_fleet_config)
     p = tmp_path / "data.yaml"
@@ -41,6 +82,46 @@ def test_push_file_reads_yaml_and_calls_push(monkeypatch, tmp_path, sample_fleet
     monkeypatch.setattr(f, "push", fake_push)
     f.push_file(p)
     assert ("a", "1") in calls or ("a", 1) in calls
+
+
+def test_push_file_reads_json_and_calls_push(monkeypatch, tmp_path, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+    p = tmp_path / "data.json"
+    p.write_text(json.dumps({"a": 1, "b": 2}), encoding="utf-8")
+
+    calls = []
+
+    def fake_push(k, v, targets=None, wait_ack=False, timeout=10.0):
+        calls.append((k, v))
+        return {}
+
+    monkeypatch.setattr(f, "push", fake_push)
+    f.push_file(p)
+
+    assert ("a", 1) in calls
+    assert ("b", 2) in calls
+
+
+def test_devices_returns_discovered_ids(mock_mqtt_client, sample_fleet_config, monkeypatch):
+    f = Fleet(sample_fleet_config)
+
+    def fake_sleep(timeout):
+        class PongMsg:
+            payload = b'{"ts": 1}'
+            topic = "edgesync/pong/pi-a"
+
+        class PongMsg2:
+            payload = b'{"ts": 1}'
+            topic = "edgesync/pong/pi-b"
+
+        f._on_message(None, None, PongMsg)
+        f._on_message(None, None, PongMsg2)
+
+    monkeypatch.setattr("edgesync.fleet.time.sleep", fake_sleep)
+
+    devices = f.devices(timeout=0.01)
+
+    assert set(devices) == {"pi-a", "pi-b"}
 
 
 def test_context_manager_calls_connect_disconnect(mock_mqtt_client, sample_fleet_config):

@@ -1,6 +1,5 @@
 import asyncio
 import logging
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -52,22 +51,25 @@ def test_register_any():
 
     hook.register_any(anycb)
     hook.trigger("k", 0, 1)
-    assert calls == [("k", 0, 1)]
+    hook.trigger("other", 2, 3)
+    assert calls == [("k", 0, 1), ("other", 2, 3)]
 
 
 def test_restart_service_returns_callable(monkeypatch):
-    mock_run = lambda *a, **k: None
-    with patch("subprocess.run", mock_run):
+    with patch("subprocess.run") as mock_run:
         cb = restart_service("myservice")
         cb("k", 1, 2)
+    mock_run.assert_called_once_with(["systemctl", "restart", "myservice"], check=True)
 
 
 def test_write_env_file(tmp_path):
     p = tmp_path / "envfile"
+    p.write_text("X=old\nY=1\n", encoding="utf-8")
     cb = write_env_file(p)
-    cb("X", None, "1")
+    cb("X", "old", "new")
     text = p.read_text(encoding="utf-8")
-    assert "X=1" in text
+    assert "X=new" in text
+    assert "Y=1" in text
 
 
 def test_log_change(caplog):

@@ -5,13 +5,11 @@ import inspect
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
-
-from .config import SyncPayload
-
-_Callback = Callable[[str, Any, Any], Any]
+from typing import Any, Callable, Dict, List, Union
 
 logger = logging.getLogger(__name__)
+
+_Callback = Callable[[str, Any, Any], Any]
 
 
 class SyncHook:
@@ -41,44 +39,56 @@ class SyncHook:
         """
         self._any_callbacks.append(callback)
 
-    def trigger(self, key: str, old_value: Any, new_value: Any) -> None:
+    def trigger(self, key: str, old_value: Any, new_value: Any) -> List[Exception]:
         """Invoke all callbacks matching `key` and all registered "any" callbacks.
 
         Exceptions raised by callbacks are caught and logged; they never
         propagate to the caller.
+
+        Returns:
+            A list of exceptions raised by callbacks.
         """
 
         callbacks: List[_Callback] = []
         callbacks.extend(self._callbacks.get(key, []))
         callbacks.extend(self._any_callbacks)
+        errors: List[Exception] = []
 
         for cb in callbacks:
             try:
-                if asyncio.iscoroutinefunction(cb) or inspect.iscoroutinefunction(cb):
+                if inspect.iscoroutinefunction(cb):
                     coro = cb(key, old_value, new_value)
                     try:
                         loop = asyncio.get_running_loop()
                     except RuntimeError:
                         # No running loop — run synchronously until complete
+                        loop = asyncio.new_event_loop()
+                        asyncio.set_event_loop(loop)
+
                         try:
-                            asyncio.get_event_loop().run_until_complete(coro)
+                            loop.run_until_complete(coro)
                         except Exception as exc:  # pragma: no cover - defensive
+                            errors.append(exc)
                             logger.exception("Async hook raised while running synchronously: %s", exc)
                     else:
                         # Running loop — schedule task and attach exception handler
                         task = loop.create_task(coro)
 
-                        def _on_done(t: asyncio.Task) -> None:
+                        def _on_done(t: asyncio.Task[Any]) -> None:
                             try:
-                                _ = t.result()
+                                t.result()
                             except Exception as exc:  # pragma: no cover - defensive
+                                errors.append(exc)
                                 logger.exception("Async hook raised in task: %s", exc)
 
                         task.add_done_callback(_on_done)
                 else:
                     cb(key, old_value, new_value)
             except Exception as exc:
+                errors.append(exc)
                 logger.exception("Hook for key '%s' raised: %s", key, exc)
+
+        return errors
 
 
 def restart_service(service_name: str) -> _Callback:

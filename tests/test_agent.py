@@ -1,5 +1,5 @@
 import json
-from unittest.mock import MagicMock
+import threading
 
 import pytest
 
@@ -64,3 +64,90 @@ def test_get_returns_default_when_missing(tmp_path, mock_mqtt_client):
     cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
     a = Agent(cfg)
     assert a.get("nope", "x") == "x"
+
+
+def test_start_exits_on_stop(tmp_path, mock_mqtt_client, monkeypatch):
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
+    a = Agent(cfg)
+    a._connected.set()
+
+    def _wait(timeout: float) -> bool:
+        a.stop()
+        return True
+
+    monkeypatch.setattr(a._stop_event, "wait", _wait)
+
+    thread = threading.Thread(target=a.start)
+    thread.start()
+    thread.join(timeout=2.0)
+
+    assert not thread.is_alive()
+    assert mock_mqtt_client.disconnect.called
+    assert mock_mqtt_client.loop_stop.called
+
+
+def test_get_all_returns_copy(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
+    a = Agent(cfg)
+    a._state = {"foo": "bar"}
+
+    snapshot = a.get_all()
+    snapshot["foo"] = "changed"
+
+    assert a.get("foo") == "bar"
+    assert snapshot["foo"] == "changed"
+
+
+def test_snapshot_merges_disk_and_memory(tmp_path, mock_mqtt_client):
+    cache_path = tmp_path / "cache.json"
+    cache_path.write_text(json.dumps({"disk_only": 1, "shared": "disk"}), encoding="utf-8")
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=cache_path)
+    a = Agent(cfg)
+    a._state = {"memory_only": 2, "shared": "memory"}
+
+    merged = a.snapshot()
+
+    assert merged == {"disk_only": 1, "memory_only": 2, "shared": "memory"}
+
+
+def test_on_message_publishes_ack_and_updates_versions(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
+    a = Agent(cfg, hooks=None)
+
+    sp = SyncPayload(key="foo", value=123, source="x", targets=[], version=5)
+
+    class Msg:
+        payload = sp.model_dump_json().encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    a._on_message(None, None, Msg)
+
+    assert a.get("foo") == 123
+    assert a._versions["foo"] == 5
+    assert mock_mqtt_client.publish.call_count == 1
+    topic, payload = mock_mqtt_client.publish.call_args.args[:2]
+    assert topic == "edgesync/ack/d"
+    assert json.loads(payload)["success"] is True
+
+
+def test_on_message_skips_stale_payload(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(device_id="d", broker_url="mqtt://localhost:1883", cache_path=tmp_path / "cache.json")
+    a = Agent(cfg, hooks=None)
+
+    fresh = SyncPayload(key="foo", value=123, source="x", targets=[], version=5)
+    stale = SyncPayload(key="foo", value=999, source="x", targets=[], version=4)
+
+    class FreshMsg:
+        payload = fresh.model_dump_json().encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    class StaleMsg:
+        payload = stale.model_dump_json().encode("utf-8")
+        topic = "edgesync/broadcast"
+
+    a._on_message(None, None, FreshMsg)
+    mock_mqtt_client.publish.reset_mock()
+    a._on_message(None, None, StaleMsg)
+
+    assert a.get("foo") == 123
+    assert mock_mqtt_client.publish.call_count == 0

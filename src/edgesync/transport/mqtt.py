@@ -14,10 +14,13 @@ class MqttTransport:
     def __init__(self, broker: str = "localhost", port: int = 1883, client_id: Optional[str] = None):
         self.broker = broker
         self.port = port
-        self.client = mqtt.Client(client_id=client_id)
+        self.client = mqtt.Client(
+            client_id=client_id,
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        )
         self._connected = anyio.Event()
 
-        def _on_connect(client, userdata, flags, rc):
+        def _on_connect(client, userdata, flags, rc, properties=None):
             if rc == 0:
                 try:
                     self._connected.set()

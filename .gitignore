@@ -46,3 +46,5 @@ WORKFLOW.md
 .python-version
 docs/
 mkdocs.yml
+
+roadmap/
