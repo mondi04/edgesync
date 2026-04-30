@@ -175,6 +175,36 @@ def test_devices_uses_qos_zero(mock_mqtt_client, sample_fleet_config):
     assert mock_mqtt_client.subscribe.call_args.kwargs["qos"] == 0
 
 
+def test_status_returns_device_status_list(mock_mqtt_client, sample_fleet_config, monkeypatch):
+    f = Fleet(sample_fleet_config)
+
+    def fake_sleep(timeout):
+        class PongMsg:
+            payload = b'{"ts": 10, "key_count": 3, "cache_age_seconds": 12.3}'
+            topic = "edgesync/pong/pi-a"
+
+        f._on_message(None, None, PongMsg)
+
+    monkeypatch.setattr("edgesync.fleet.time.sleep", fake_sleep)
+
+    statuses = f.status(timeout=0.01)
+
+    assert len(statuses) == 1
+    status = statuses[0]
+    assert status.device_id == "pi-a"
+    assert status.online is True
+    assert status.last_seen == 10
+    assert status.key_count == 3
+    assert status.cache_age_seconds == 12.3
+
+
+def test_status_empty_when_no_devices_respond(mock_mqtt_client, sample_fleet_config, monkeypatch):
+    f = Fleet(sample_fleet_config)
+    monkeypatch.setattr("edgesync.fleet.time.sleep", lambda timeout: None)
+
+    assert f.status(timeout=0.01) == []
+
+
 def test_username_pw_set_called_when_configured(mock_mqtt_client, sample_fleet_config):
     cfg = sample_fleet_config.model_copy(update={"username": "user", "password": "secret"})
     f = Fleet(cfg)

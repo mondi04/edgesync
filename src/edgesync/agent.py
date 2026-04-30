@@ -180,6 +180,7 @@ class Agent:
         try:
             client.subscribe(f"{prefix}/broadcast", qos=self.config.qos)
             client.subscribe(f"{prefix}/device/{self.config.device_id}", qos=self.config.qos)
+            client.subscribe(f"{prefix}/ping", qos=self.config.qos)
         except Exception:
             logger.exception("Failed to subscribe to topics")
 
@@ -209,6 +210,31 @@ class Agent:
             data = json.loads(payload_text)
         except Exception as exc:
             logger.exception("Failed to decode incoming message: %s", exc)
+            return
+
+        prefix = self.config.topic_prefix.rstrip("/")
+
+        if message.topic == f"{prefix}/ping":
+            with self._lock:
+                key_count = len(self._state)
+            cache_age_seconds: Optional[float] = None
+            if self._cache_path.exists():
+                try:
+                    cache_age_seconds = round(time.time() - self._cache_path.stat().st_mtime, 1)
+                except Exception:
+                    cache_age_seconds = None
+
+            pong_payload = json.dumps(
+                {
+                    "ts": int(time.time()),
+                    "key_count": key_count,
+                    "cache_age_seconds": cache_age_seconds,
+                }
+            )
+            try:
+                self._client.publish(f"{prefix}/pong/{self.config.device_id}", pong_payload)
+            except Exception:
+                logger.exception("Failed to publish pong for ping topic")
             return
 
         try:

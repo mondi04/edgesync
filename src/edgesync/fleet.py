@@ -12,6 +12,7 @@ import logging
 import ssl
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -20,6 +21,17 @@ import paho.mqtt.client as mqtt
 from .config import FleetConfig, SyncAck, SyncPayload
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class DeviceStatus:
+    """Status snapshot for a single device."""
+
+    device_id: str
+    online: bool
+    last_seen: Optional[float]
+    key_count: int
+    cache_age_seconds: Optional[float]
 
 
 class Fleet:
@@ -42,6 +54,7 @@ class Fleet:
         # Devices discovered via ping/pong
         self._devices_lock = threading.Lock()
         self._seen_devices: set[str] = set()
+        self._pong_data: Dict[str, Dict[str, Any]] = {}
 
     # Connection management
     def connect(self) -> None:
@@ -237,6 +250,7 @@ class Fleet:
         # Clear previous seen devices
         with self._devices_lock:
             self._seen_devices.clear()
+            self._pong_data.clear()
 
         try:
             client.subscribe(pong_topic, qos=0)
@@ -259,6 +273,22 @@ class Fleet:
 
         with self._devices_lock:
             return list(self._seen_devices)
+
+    def status(self, timeout: float = 3.0) -> List[DeviceStatus]:
+        """Ping all devices and return their status snapshots."""
+        self.devices(timeout=timeout)
+
+        with self._devices_lock:
+            return [
+                DeviceStatus(
+                    device_id=device_id,
+                    online=True,
+                    last_seen=pong.get("ts"),
+                    key_count=pong.get("key_count", 0),
+                    cache_age_seconds=pong.get("cache_age_seconds"),
+                )
+                for device_id, pong in self._pong_data.items()
+            ]
 
     # MQTT callbacks
     def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: int, properties: Any = None) -> None:
@@ -299,8 +329,17 @@ class Fleet:
         # Pong messages: {prefix}/pong/{device_id} -> payload may be JSON
         if topic.startswith(f"{prefix}/pong/"):
             device_id = topic.split("/", 2)[-1]
+            try:
+                pong_data = json.loads(payload_text)
+            except Exception:
+                pong_data = {}
             with self._devices_lock:
                 self._seen_devices.add(device_id)
+                self._pong_data[device_id] = {
+                    "ts": pong_data.get("ts", time.time()),
+                    "key_count": pong_data.get("key_count", 0),
+                    "cache_age_seconds": pong_data.get("cache_age_seconds"),
+                }
             return
 
     @staticmethod
