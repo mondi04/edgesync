@@ -7,31 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Add missing `import asyncio` in `agent.py` (BUG-001)
-- Correct paho v2 `on_disconnect` callback signature in `agent.py` and `fleet.py`
-- Simplify atomic cache tmp-path logic in `Agent._save_cache()`
-- Use `run_coroutine_threadsafe` for async hooks called from paho callback threads
-- Patch all `mqtt.Client` import paths in test mock fixture
-
-### Changed
-- Rewrite `test_push_wait_ack_returns_per_device_success_map` without fragile
-  `threading.Event.wait` monkeypatching
-
 ## [1.0.0] - 2026-04-30
 
 ### Added
-- Release marker for the v1.0.0 milestone.
+- MkDocs Material documentation site with installation, quickstart, config, hooks, CLI, security, and performance pages.
+- Benchmark suite for 1,000-key push/receive, 10,000 cache writes, and 100-agent fan-out.
+- CONTRIBUTING guide and an optional Codecov gate in CI.
+- Multi-broker failover for Fleet with primary and fallback broker URLs.
+- Release metadata bumped to `1.0.0`.
 
 ## [0.5.0] - 2026-04-30
 
 ### Added
-- Release marker for the v0.5.0 milestone.
+- CLI entrypoint with `push`, `status`, `devices`, and `cache` commands.
+- TOML config loader with first-wins search order and Python 3.10 fallback support.
+- Minimal Prometheus metrics server and runtime counters.
+- Webhook hook helper with optional HMAC signing.
+- Per-key schema validation for Fleet and Agent payloads.
+- Signed payload support with shared HMAC keys.
+
+### Changed
+- Fleet and Agent now support TLS, username/password auth, QoS, retain, and LWT configuration.
+- Fleet status discovery now reports live device information from pong responses.
 
 ## [0.2.0] - 2026-04-30
 
 ### Added
-- Release marker for the v0.2.0 milestone.
+- Core MQTT sync primitives for Agent and Fleet, including broadcast, device, ack, ping, and pong topics.
+- Atomic cache writes with a versioned on-disk envelope.
+- Async hook dispatch with `run_coroutine_threadsafe`.
+
+### Fixed
+- Add missing `import asyncio` in `agent.py` (BUG-001).
+- Correct paho v2 `on_disconnect` callback signature in `agent.py` and `fleet.py`.
+- Simplify atomic cache tmp-path logic in `Agent._save_cache()`.
+- Patch all `mqtt.Client` import paths in the test mock fixture.
+
+### Changed
+- Rewrite `test_push_wait_ack_returns_per_device_success_map` without fragile
+  `threading.Event.wait` monkeypatching
 
 ## [0.1.0] - 2026-04-30
 
