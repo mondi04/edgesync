@@ -113,7 +113,8 @@ def notify_webhook(url: str, secret: Optional[str] = None) -> _Callback:
     """Return a hook that POSTs change events to an HTTP endpoint."""
 
     def _callback(key: str, old_value: Any, new_value: Any) -> None:
-        from .transport.http import HttpTransport
+        import urllib.request
+        import urllib.error
 
         payload = {
             "key": key,
@@ -121,15 +122,24 @@ def notify_webhook(url: str, secret: Optional[str] = None) -> _Callback:
             "new_value": new_value,
             "ts": _time.time(),
         }
-        headers: Dict[str, str] = {}
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        headers: Dict[str, str] = {"Content-Type": "application/json"}
         if secret is not None:
-            body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             signature = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
             headers["X-EdgeSync-Signature"] = f"sha256={signature}"
-        transport = HttpTransport(base_url=url.rstrip("/"))
 
         async def _send() -> None:
-            await transport.post("", payload, headers=headers or None)
+            request = urllib.request.Request(
+                url.rstrip("/"),
+                data=body,
+                headers=headers,
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    response.read()
+            except urllib.error.URLError as e:
+                raise RuntimeError(f"POST failed: {e}") from e
 
         try:
             loop = asyncio.get_running_loop()
