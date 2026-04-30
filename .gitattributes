@@ -1,2 +1,12 @@
-# Auto detect text files and perform LF normalization
+# Alle Textdateien: LF im Repo, OS-native beim Checkout
 * text=auto
+
+# Shell-Scripts explizit auf LF erzwingen (sonst bricht bash auf Linux)
+*.sh text eol=lf
+
+# Binärdateien
+*.png binary
+*.jpg binary
+*.gif binary
+*.whl binary
+*.gz  binary

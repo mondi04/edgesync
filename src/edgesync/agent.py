@@ -1,0 +1,214 @@
+"""Agent runtime for edgesync.
+
+The Agent connects to an MQTT broker, listens for SyncPayload messages,
+maintains an in-memory state with an on-disk cache, and dispatches
+hooks when values change.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from typing import Any, Dict, Optional
+from urllib.parse import urlparse
+
+import paho.mqtt.client as mqtt
+
+from .config import DeviceConfig, SyncPayload
+from .hooks import SyncHook
+
+logger = logging.getLogger(__name__)
+
+
+class Agent:
+    """Runs on an edge device and synchronises config via MQTT.
+
+    Args:
+        config: DeviceConfig instance describing broker and behaviour.
+        hooks: Optional SyncHook registry that will be triggered on changes.
+    """
+
+    def __init__(self, config: DeviceConfig, hooks: Optional[SyncHook] = None) -> None:
+        self.config = config
+        self.hooks = hooks
+
+        # Initialize state and threading primitives
+        self._state: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._connected = threading.Event()
+
+        # Cache file
+        self._cache_path = self.config.cache_path.expanduser()
+
+        # MQTT client (use paho callback API v2)
+        self._client = mqtt.Client(client_id=self.config.device_id, callback_api_version=mqtt.CallbackAPIVersion.VERSION_2)
+        self._client.on_message = self._on_message
+        self._client.on_connect = self._on_connect
+        self._client.on_disconnect = self._on_disconnect
+
+        # Load existing cache into memory
+        try:
+            self._state = self._load_cache()
+        except Exception:
+            self._state = {}
+
+    # Public API
+    def start(self) -> None:
+        """Start the agent and block until `stop()` is called.
+
+        The method manages connection and reconnection loops and subscribes
+        to the broadcast and device-specific topics.
+        """
+        broker_host, broker_port = self._parse_broker(self.config.broker_url)
+
+        # Start network loop
+        try:
+            self._client.connect(broker_host, broker_port)
+            self._client.loop_start()
+        except Exception as exc:
+            logger.exception("Initial MQTT connect failed: %s", exc)
+
+        # Main loop: attempt reconnection when disconnected
+        while not self._stop_event.is_set():
+            if not self._connected.is_set():
+                try:
+                    logger.info("Attempting MQTT reconnect to %s:%s", broker_host, broker_port)
+                    self._client.reconnect()
+                except Exception:
+                    # Sleep before next attempt
+                    time.sleep(self.config.reconnect_interval)
+                    continue
+            # Wait a short period to allow callbacks to run
+            self._stop_event.wait(0.5)
+
+        # Stop requested: perform graceful shutdown
+        try:
+            self._client.disconnect()
+            self._client.loop_stop()
+        finally:
+            self._save_cache()
+
+    async def start_async(self) -> None:
+        """Async wrapper around `start()` that runs it in a thread.
+
+        This allows starting the agent from an asyncio program without
+        blocking the event loop.
+        """
+        loop = asyncio.get_event_loop()  # type: ignore[name-defined]
+        await loop.run_in_executor(None, self.start)
+
+    def stop(self) -> None:
+        """Signal the agent to stop and save cache.
+
+        This method returns immediately; `start()` will complete shortly
+        afterwards.
+        """
+        self._stop_event.set()
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Return the in-memory value for `key`, falling back to cache file.
+
+        The method is thread-safe.
+        """
+        with self._lock:
+            if key in self._state:
+                return self._state[key]
+
+        # Not in memory: try loading from cache on disk
+        cache = self._load_cache()
+        return cache.get(key, default)
+
+    # Internal helpers
+    def _on_connect(self, client, userdata, flags, rc, properties=None) -> None:  # type: ignore[override]
+        """Paho on_connect callback: subscribe to topics.
+
+        Sets the connected event so the main loop stops attempting reconnects.
+        """
+        logger.info("Connected to MQTT broker (rc=%s)", rc)
+        self._connected.set()
+
+        prefix = self.config.topic_prefix.rstrip("/")
+        try:
+            client.subscribe(f"{prefix}/broadcast")
+            client.subscribe(f"{prefix}/device/{self.config.device_id}")
+        except Exception:
+            logger.exception("Failed to subscribe to topics")
+
+    def _on_disconnect(self, client, userdata, rc, properties=None) -> None:  # type: ignore[override]
+        """Paho on_disconnect callback: mark disconnected and log."""
+        logger.warning("Disconnected from MQTT (rc=%s)", rc)
+        self._connected.clear()
+
+    def _on_message(self, client, userdata, message) -> None:
+        """Handle incoming MQTT messages, update state and run hooks.
+
+        The message payload is expected to be JSON matching `SyncPayload`.
+        """
+        try:
+            payload_text = message.payload.decode("utf-8")
+            data = json.loads(payload_text)
+        except Exception as exc:
+            logger.exception("Failed to decode incoming message: %s", exc)
+            return
+
+        try:
+            sp = SyncPayload.from_dict(data)
+        except Exception as exc:
+            logger.exception("Invalid SyncPayload received: %s", exc)
+            return
+
+        # Check targets: empty == broadcast
+        if sp.targets and self.config.device_id not in sp.targets:
+            return
+
+        # Update state and persist cache
+        with self._lock:
+            old = self._state.get(sp.key)
+            self._state[sp.key] = sp.value
+            try:
+                self._save_cache()
+            except Exception:
+                logger.exception("Failed to save cache after update")
+
+        # Trigger hooks (best-effort)
+        if self.hooks:
+            try:
+                self.hooks.trigger(sp.key, old, sp.value)
+            except Exception:
+                logger.exception("Hooks triggered exception for key %s", sp.key)
+
+    def _load_cache(self) -> Dict[str, Any]:
+        """Load the JSON cache from disk.
+
+        Returns an empty dict if the cache file is missing or corrupt.
+        """
+        try:
+            if not self._cache_path.exists():
+                return {}
+            text = self._cache_path.read_text(encoding="utf-8")
+            return json.loads(text) if text.strip() else {}
+        except Exception:
+            logger.exception("Failed to load cache from %s", self._cache_path)
+            return {}
+
+    def _save_cache(self) -> None:
+        """Atomically write the in-memory state to the JSON cache file."""
+        try:
+            parent = self._cache_path.parent
+            parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._cache_path.with_suffix(self._cache_path.suffix + ".tmp") if self._cache_path.suffix else self._cache_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self._state, indent=2), encoding="utf-8")
+            tmp.replace(self._cache_path)
+        except Exception:
+            logger.exception("Failed to write cache to %s", self._cache_path)
+
+    @staticmethod
+    def _parse_broker(broker_url: str) -> tuple[str, int]:
+        """Parse a broker URL like mqtt://host:port and return (host, port)."""
+        parsed = urlparse(broker_url)
+        host = parsed.hostname or "localhost"
+        port = parsed.port or (8883 if parsed.scheme == "mqtts" else 1883)
+        return host, port

@@ -1,0 +1,90 @@
+# To release: git tag v1.0.0 && git push origin v1.0.0
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  release:
+    # This workflow runs only for tags. Guard for tags created from main branch.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure tag points to main
+        shell: bash
+        run: |
+          git fetch origin main --depth=1
+          TAG_COMMIT="${GITHUB_SHA}"
+          MAIN_COMMIT="$(git rev-parse origin/main)"
+
+          if [ "$TAG_COMMIT" != "$MAIN_COMMIT" ]; then
+            echo "Tag does not point at main HEAD. Skipping release."
+            exit 1
+          fi
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build
+
+      - name: Build wheel and sdist
+        run: python -m build
+
+      - name: Extract changelog section
+        id: changelog
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          CHANGELOG_FILE="CHANGELOG.md"
+
+          if [ ! -f "$CHANGELOG_FILE" ]; then
+            echo "CHANGELOG.md not found" > RELEASE_NOTES.md
+          else
+            awk -v v="$VERSION" '
+              BEGIN { in_section=0 }
+              /^##[[:space:]]+/ {
+                if (in_section == 1) {
+                  exit
+                }
+              }
+              $0 ~ "^##[[:space:]]+\\[?" v "\\]?" {
+                in_section=1
+              }
+              in_section == 1 { print }
+            ' "$CHANGELOG_FILE" > RELEASE_NOTES.md
+
+            if [ ! -s RELEASE_NOTES.md ]; then
+              echo "## ${VERSION}" > RELEASE_NOTES.md
+              echo >> RELEASE_NOTES.md
+              echo "Release ${VERSION}" >> RELEASE_NOTES.md
+            fi
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: edgesync ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: dist/*
+
+      - name: Publish to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://upload.pypi.org/legacy/
