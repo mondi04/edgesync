@@ -28,6 +28,7 @@ nav:
   - Quick Start: quickstart.md
   - Config Reference: config-reference.md
   - Hooks Cookbook: hooks-cookbook.md
+  - Performance: performance.md
   - CLI: cli.md
   - Security: security.md
   - Changelog: changelog.md

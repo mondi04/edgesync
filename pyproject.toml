@@ -32,6 +32,7 @@ dependencies = [
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
+    "pytest-benchmark>=4.0",
     "ruff>=0.4",
     "mypy>=1.10",
     "tomli>=2.0; python_version < '3.11'",
@@ -59,3 +60,4 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+python_files = ["test_*.py", "bench_*.py"]
