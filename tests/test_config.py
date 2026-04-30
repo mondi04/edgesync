@@ -93,6 +93,12 @@ def test_fleetconfig_accepts_username_password():
     assert cfg.password == "secret"
 
 
+def test_syncpayload_accepts_qos():
+    sp = SyncPayload(key="k", value=1, source="d", qos=1)
+
+    assert sp.qos == 1
+
+
 def test_syncack_rejects_invalid_data():
     with pytest.raises(ValidationError):
         SyncAck.model_validate({"key": "k"})

@@ -109,7 +109,7 @@ class Fleet:
         client = self._client
         assert client is not None
 
-        sp = SyncPayload(key=key, value=value, source="fleet", targets=targets or [])
+        sp = SyncPayload(key=key, value=value, source="fleet", targets=targets or [], qos=self.config.qos)
         payload_json = sp.model_dump_json()
 
         prefix = self.config.topic_prefix.rstrip("/")
@@ -118,7 +118,7 @@ class Fleet:
         if not sp.targets:
             topic = f"{prefix}/broadcast"
             try:
-                client.publish(topic, payload_json)
+                client.publish(topic, payload_json, qos=sp.qos)
             except Exception:
                 logger.exception("Failed to publish broadcast payload")
             return {}
@@ -127,7 +127,7 @@ class Fleet:
         for t in sp.targets:
             topic = f"{prefix}/device/{t}"
             try:
-                client.publish(topic, payload_json)
+                client.publish(topic, payload_json, qos=sp.qos)
             except Exception:
                 logger.exception("Failed to publish payload to %s", t)
 
@@ -143,7 +143,7 @@ class Fleet:
         # Subscribe to ack topic
         ack_topic = f"{prefix}/ack/#"
         try:
-            client.subscribe(ack_topic)
+            client.subscribe(ack_topic, qos=sp.qos)
         except Exception:
             logger.exception("Failed to subscribe to ack topic")
 
@@ -238,14 +238,14 @@ class Fleet:
             self._seen_devices.clear()
 
         try:
-            client.subscribe(pong_topic)
+            client.subscribe(pong_topic, qos=0)
         except Exception:
             logger.exception("Failed to subscribe to pong topic")
 
         # Publish a simple ping payload with timestamp
         ping_payload = json.dumps({"ts": int(time.time())})
         try:
-            client.publish(ping_topic, ping_payload)
+            client.publish(ping_topic, ping_payload, qos=0)
         except Exception:
             logger.exception("Failed to publish ping")
 

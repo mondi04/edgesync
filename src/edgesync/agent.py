@@ -172,8 +172,8 @@ class Agent:
 
         prefix = self.config.topic_prefix.rstrip("/")
         try:
-            client.subscribe(f"{prefix}/broadcast")
-            client.subscribe(f"{prefix}/device/{self.config.device_id}")
+            client.subscribe(f"{prefix}/broadcast", qos=self.config.qos)
+            client.subscribe(f"{prefix}/device/{self.config.device_id}", qos=self.config.qos)
         except Exception:
             logger.exception("Failed to subscribe to topics")
 

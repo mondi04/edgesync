@@ -242,3 +242,18 @@ def test_lwt_disabled_skips_will_set(tmp_path, mock_mqtt_client):
     Agent(cfg)
 
     assert not mock_mqtt_client.will_set.called
+
+
+def test_subscribe_uses_config_qos(tmp_path, mock_mqtt_client):
+    cfg = DeviceConfig(
+        device_id="d",
+        broker_url="mqtt://localhost:1883",
+        cache_path=tmp_path / "cache.json",
+        qos=1,
+    )
+    a = Agent(cfg)
+
+    a._on_connect(mock_mqtt_client, None, None, 0, None)
+
+    mock_mqtt_client.subscribe.assert_any_call("edgesync/broadcast", qos=1)
+    mock_mqtt_client.subscribe.assert_any_call("edgesync/device/d", qos=1)

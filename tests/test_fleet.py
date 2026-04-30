@@ -12,13 +12,13 @@ def test_push_serialises_syncpayload(mock_mqtt_client, sample_fleet_config):
     # capture publish payload
     published = []
 
-    def _pub(topic, payload):
-        published.append((topic, payload))
+    def _pub(topic, payload, **kwargs):
+        published.append((topic, payload, kwargs))
 
     mock_mqtt_client.publish.side_effect = _pub
     f.push("k", {"a": 1}, targets=["dev1"], wait_ack=False)
     assert published, "no publish recorded"
-    topic, payload = published[0]
+    topic, payload, kwargs = published[0]
     data = json.loads(payload)
     assert data["key"] == "k"
     assert data["value"]["a"] == 1
@@ -145,6 +145,25 @@ def test_tls_not_called_for_plain_mqtt(mock_mqtt_client, sample_fleet_config):
     f.connect()
 
     assert not mock_mqtt_client.tls_set.called
+
+
+def test_push_uses_config_qos(mock_mqtt_client, sample_fleet_config):
+    cfg = sample_fleet_config.model_copy(update={"qos": 1})
+    f = Fleet(cfg)
+    f.connect()
+
+    f.push("k", 1, targets=["dev1"])
+
+    assert mock_mqtt_client.publish.call_args.kwargs["qos"] == 1
+
+
+def test_devices_uses_qos_zero(mock_mqtt_client, sample_fleet_config):
+    f = Fleet(sample_fleet_config)
+    f.connect()
+
+    f.devices(timeout=0.01)
+
+    assert mock_mqtt_client.subscribe.call_args.kwargs["qos"] == 0
 
 
 def test_username_pw_set_called_when_configured(mock_mqtt_client, sample_fleet_config):

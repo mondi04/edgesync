@@ -37,6 +37,7 @@ class DeviceConfig(BaseModel):
     password: Optional[str] = Field(None, description="MQTT broker password")
     lwt_enabled: bool = Field(True, description="Publish LWT when connection drops")
     lwt_payload: str = Field("offline", description="LWT payload string")
+    qos: Literal[0, 1] = Field(0, description="MQTT QoS level for this device")
 
     @field_validator("broker_url")
     @classmethod
@@ -69,6 +70,7 @@ class FleetConfig(BaseModel):
     client_key: Optional[Path] = Field(None, description="Path to client private key")
     username: Optional[str] = Field(None, description="MQTT broker username")
     password: Optional[str] = Field(None, description="MQTT broker password")
+    qos: Literal[0, 1] = Field(0, description="Default QoS for fleet publish operations")
 
     @field_validator("broker_url")
     @classmethod
@@ -100,6 +102,7 @@ class SyncPayload(BaseModel):
     version: int = Field(default_factory=lambda: int(time.time()), description="Unix timestamp version; auto-set if omitted")
     source: str = Field(..., description="Device id of the message sender")
     targets: List[str] = Field(default_factory=list, description="Target device ids; empty = all devices")
+    qos: Literal[0, 1] = Field(0, description="MQTT QoS level for this payload")
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "SyncPayload":
